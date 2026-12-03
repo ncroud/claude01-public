@@ -16,7 +16,7 @@
 ## 1. 단계별 설치 (단계마다 수동 → 템플릿화 → 재생성 확인)
 | 상태 | 단계 | 런북 |
 |---|---|---|
-| [ ] | 1. ECR, Dockerfile, 이미지 push | `infra/runbook.md` 4장 |
+| [~] | 1. Dockerfile·작업 넘기기 스위치(완료, `infra/infrastructure.md` 4장) → ECR 저장소 → 이미지 push | `infra/runbook.md` 4장 |
 | [ ] | 2. VPC + EKS + 노드그룹 | `infra/runbook.md` 4장 |
 | [ ] | 3. 매니페스트 수동 적용 | `infra/runbook.md` 4장 |
 | [ ] | 4. LB Controller, ALB, `origin-lab` | `infra/runbook.md` 4장 |

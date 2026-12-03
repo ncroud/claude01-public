@@ -20,3 +20,4 @@
 | lab-Q06 | 클러스터 꺼짐 안내 | 구성 흐름 대화(2026-12-03) |
 | lab-Q07 | import 방식 | 멱등성 대화(2026-12-03) |
 | lab-Q08 | 권한 경계 | IAM 정책 초안 작성 중(2026-12-03). `services/app-bird-2/infra/infrastructure.md` 5-1장의 같은 한계 |
+| lab-Q09 | 스위치 병합 시점 | Dockerfile 작성(2026-12-03). app-bird-2 백엔드 경로 변경이라 `.github/workflows/app-bird-2-backend.yml`이 돈다 |

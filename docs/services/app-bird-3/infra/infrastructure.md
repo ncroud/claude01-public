@@ -96,9 +96,15 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
 
 app-bird-2를 가져올 때:
-- 백엔드는 이미 이중 모드다(`services/app-bird-2/backend/api/src/main.rs`: Lambda 환경이 아니면 PORT에서 axum 서버). **Dockerfile만 추가**한다.
-- 설정 덮어쓰기: 주소와 테이블 이름(`prd.md` 5장).
-- 비동기 작업은 Lambda worker 대신 같은 프로세스 실행으로 시작한다. worker 파드 분리는 이후 단계.
+- **이미지**: `services/app-bird-2/Dockerfile`. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
+  ```
+  cd services/app-bird-2
+  docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .
+  ```
+- **작업 넘기기 스위치**: 환경 변수 `CALC_DISPATCH`. `lambda`(기본, worker Lambda 호출) / `local`(DynamoDB를 쓰면서 같은 프로세스에서 계산). 이미지는 `local`이 기본값이다. 계산은 요청 처리 스레드가 아니라 blocking 풀에서 돈다. 상용 Lambda는 기본값 `lambda` 그대로라 동작이 바뀌지 않는다.
+- **설정**: 이미지 안 `/app/settings.json`은 `config/settings`로 만든 상용 기본값이다. lab에서는 주소와 테이블 이름(`prd.md` 5장)을 바꾼 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다(3단계). lab 테이블은 IAM 정책상 이름이 `app-bird-3-`로 시작해야 한다.
+- **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(`dev: false`, `local_dispatch: true`)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
+- 아직 안 한 것: worker를 별도 파드로 분리, 파드 여러 개일 때 작업 분산.
 
 ## 5. CI/CD
 ```

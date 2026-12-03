@@ -9,6 +9,7 @@
 | lab-Q02 | 미결정 | app-bird-2 코드 변경 시 lab 이미지도 같은 커밋에서 빌드하나 | lab은 수동 실행(workflow_dispatch)부터 | lab-D005 | `infra/infrastructure.md` 5장 |
 | lab-Q08 | 미결정 | `app-bird-3-*` 역할에 권한 경계를 강제하나 | 지금은 넓은 관리형 정책 붙이기만 거부. 사람이 늘면 경계 추가 | lab-Q03 | `infra/infrastructure.md` 8-2 |
 | lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
+| lab-Q09 | 미결정 | 작업 넘기기 스위치(app-bird-2 코드 변경)를 언제 `main`에 병합하나 | 병합하면 상용 백엔드 CI가 Lambda를 다시 배포한다(기본값이 같아 동작은 그대로). lab 이미지는 브랜치에서도 빌드할 수 있어 병합이 1단계를 막지 않는다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
