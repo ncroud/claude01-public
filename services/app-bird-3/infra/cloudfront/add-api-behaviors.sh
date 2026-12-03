@@ -4,9 +4,12 @@
 # 사용: bash add-api-behaviors.sh            # 미리보기
 #       bash add-api-behaviors.sh --apply    # 실제 반영
 set -euo pipefail
-DIST=${DIST:-<CF_DISTRIBUTION_ID>}
 PROD=<CF_DISTRIBUTION_ID>
 DOMAIN=lab.nc2030.com
+# 배포 ID는 옮겨 적지 않고 도메인으로 찾는다(O와 0 혼동 방지).
+DIST=${DIST:-$(aws cloudfront list-distributions --output text \
+  --query "DistributionList.Items[?Aliases.Items[0]=='$DOMAIN'].Id")}
+[[ $DIST =~ ^E[A-Z0-9]+$ ]] || { echo "중단: $DOMAIN 배포를 하나로 찾지 못함 ($DIST)" >&2; exit 1; }
 ORIGIN=origin-lab.nc2030.com
 CACHING_DISABLED=4135ea2d-6df8-44a3-9df3-4b5a84be39ad   # AWS 관리형
 SECURITY_HEADERS=67f7725c-6f97-4210-82d7-5512b31e9d03   # AWS 관리형
