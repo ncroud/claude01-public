@@ -19,3 +19,4 @@
 | lab-Q05 | 인프라 변경의 CI 전환 | CI/CD 도식 대화(2026-12-03) |
 | lab-Q06 | 클러스터 꺼짐 안내 | 구성 흐름 대화(2026-12-03) |
 | lab-Q07 | import 방식 | 멱등성 대화(2026-12-03) |
+| lab-Q08 | 권한 경계 | IAM 정책 초안 작성 중(2026-12-03). `services/app-bird-2/infra/infrastructure.md` 5-1장의 같은 한계 |

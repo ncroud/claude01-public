@@ -7,6 +7,15 @@
 - 태그: `Service=app-bird-3`, `Env=lab`, `ManagedBy=cloudformation|manual|argocd`.
 - 데이터 자원(S3, DynamoDB, ECR)은 `DeletionPolicy: Retain`.
 
+## 0-1. IAM 준비 (루트, 한 번)
+1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/infra/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
+2. IAM → 사용자 그룹 → `lab-operators` 생성 → 위 정책만 연결.
+3. IAM → 사용자 → `lab` 생성 → 그룹 `lab-operators`에 추가 → MFA 등록(권장). CLI용 접근 키가 필요하면 이때 만들고 값은 채팅·문서에 쓰지 않는다.
+4. 확인: `lab`으로 로그인해 `aws sts get-caller-identity`, `aws eks list-clusters`, `aws ecr describe-repositories`가 되는지. Lightsail 화면이 거부되는지.
+5. GitHub OIDC 공급자(`token.actions.githubusercontent.com`)가 이미 있는지 IAM → 자격 증명 공급자에서 확인. 없으면 루트가 만든다(CI 단계 전).
+
+되돌리기: 사용자 → 그룹 → 정책 순서로 삭제.
+
 ## 1. 만들기
 **처음 한 번 (남겨 두는 스택)**
 1. `lab-cert` 배포(us-east-1) → 인증서 발급 확인

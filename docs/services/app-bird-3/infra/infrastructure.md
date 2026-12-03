@@ -98,8 +98,24 @@ app-bird-2를 가져올 때:
 
 ## 8. 계정과 권한
 - 관리 계정(app-bird-2와 같음). `stock`(Lightsail)과 그 레코드는 건드리지 않는다.
-- 필요한 권한: CloudFormation, EKS, ECR, EC2(VPC·서브넷·보안 그룹), ELB, IAM(`*app-bird-3*`·`*lab*` 역할만), Route 53(`lab`, `origin-lab`, 인증서 검증 레코드만), S3·DynamoDB·CloudFront, (Karpenter) SQS·EventBridge. 사용자·그룹 구성은 lab-Q03.
-- CI는 OIDC 역할만 쓴다. 파드는 Pod Identity로 파드별 권한을 받는다.
+- **사람**: IAM 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`(`services/app-bird-3/infra/iam/lab-operators-policy.json`). 루트가 한 번 만든다(`infra/runbook.md` 0-1장). app-bird-2의 `calc`와 같은 방식이고, 사용자를 나눠 상용 calc 자원을 실수로 바꾸는 일을 줄인다.
+- **CI**: OIDC 역할 `app-bird-3-ci`(ECR push, S3 업로드만). 기존 GitHub OIDC 공급자를 쓰고, 없으면 루트가 만든다.
+- **파드**: Pod Identity로 파드별 역할(앱, LB Controller, external-dns, Loki, Grafana, Karpenter). `lab-cluster` 스택이 만든다.
+- **kubectl 접속**: EKS 접근 항목(access entry)으로 사용자 `lab`에 클러스터 관리자를 준다. 템플릿에 적어 재생성 때도 같게 한다.
+
+### 8-1. `lab-operators-policy` 요지
+| 구분 | 내용 |
+|---|---|
+| 허용 | CloudFormation, EKS, EC2(VPC·노드), ELB, Auto Scaling, CloudFront, ACM, CloudWatch·Logs, SQS·EventBridge(Karpenter), Athena·Glue(로그 조회), CloudShell, 가격·할당량 조회와 증설 요청 |
+| 허용(이름으로 좁힘) | S3 버킷·DynamoDB 테이블 `app-bird-3-*`, ECR 저장소 `app-bird-3/*`, IAM 역할·정책·인스턴스 프로파일 `app-bird-3-*`(만들기·PassRole) |
+| 허용(조건) | 서비스 연결 역할은 EKS·노드그룹·ELB·Auto Scaling·Spot만. Route 53 레코드는 `lab`, `origin-lab`과 그 인증서 검증 레코드만, 종류는 A·AAAA·CNAME·TXT |
+| 읽기만 | IAM, Route 53, Budgets, 비용 탐색기 |
+| 거부 | 서울·us-east-1 밖 리전, Lightsail(`stock` 보호), 조직·계정, 도메인 등록, 호스팅 영역 생성·삭제, IAM 사용자·접근 키·그룹 정책, OIDC 공급자 변경, `AdministratorAccess`·`IAMFullAccess`·`PowerUserAccess` 붙이기, 이름이 `lab-`가 아닌 CloudFormation 스택 변경·삭제 |
+
+### 8-2. 한계 (알고 쓰기)
+- EC2, ELB, CloudFront는 이름으로 좁히지 않았다. 계정의 다른 자원(상용 calc의 CloudFront 포함)도 바꿀 수 있다.
+- `app-bird-3-*` 역할에 넓은 인라인 권한을 넣는 것은 막지 못한다. 막으려면 권한 경계(permissions boundary)가 필요하다(lab-Q08).
+- 정책 문법은 로컬에서만 확인했다. 실제 적용 후 IAM Access Analyzer의 정책 검사와 각 단계 실행으로 부족한 권한을 보완한다.
 
 ## 9. 확장 자리 (lab-D012)
 | 스택 | 붙는 방식 | AWS 쪽 | 클러스터 쪽 | 주의 |
