@@ -1,0 +1,70 @@
+# app-bird-3: 앱 이미지 빌드 → ECR push (docs/services/app-bird-3/infra/infrastructure.md 5장)
+# 앱은 app-bird-2 코드. 상용 Lambda 배포(app-bird-2-backend.yml)와 따로 돈다.
+# 태그 = 커밋 7자리. ECR 저장소는 태그 변경 불가(immutable)라 같은 커밋 이미지가 있으면 건너뛴다.
+# 클러스터에는 접속하지 않는다. 매니페스트 태그 갱신(ArgoCD)은 6단계에서 추가.
+name: app-bird-3-image
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/app-bird-2/backend/**
+      - '!services/app-bird-2/backend/wasm/**'
+      - services/app-bird-2/config/**
+      - services/app-bird-2/service.yaml
+      - services/app-bird-2/Dockerfile
+      - services/app-bird-2/.dockerignore
+      - .github/workflows/app-bird-3-image.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-bird-3-image-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+      ECR_REPO: app-bird-3/api
+      PLATFORM: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.LAB_CI_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: 태그와 저장소 주소
+        id: meta
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          tag="${GITHUB_SHA::7}"
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+          echo "image=$registry/$ECR_REPO:$tag" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::이미지 $ECR_REPO:$tag가 이미 있음 — 건너뜀(태그 변경 불가)"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: ECR 로그인
+        if: steps.meta.outputs.exists == 'false'
+        run: aws ecr get-login-password | docker login --username AWS --password-stdin "${{ steps.meta.outputs.registry }}"
+      - name: 빌드·push (교차 컴파일, QEMU 없음)
+        if: steps.meta.outputs.exists == 'false'
+        working-directory: services/app-bird-2
+        run: |
+          docker buildx create --use --driver docker-container --name lab >/dev/null
+          docker buildx build --platform "$PLATFORM" --provenance=false \
+            --build-arg COMMIT="${{ steps.meta.outputs.tag }}" \
+            -t "${{ steps.meta.outputs.image }}" --push .
+      - name: 결과
+        run: |
+          aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="${{ steps.meta.outputs.tag }}" \
+            --query 'imageDetails[0].{tag:imageTags[0],bytes:imageSizeInBytes,pushed:imagePushedAt,digest:imageDigest}' --output table
+          echo "### 이미지: \`${{ steps.meta.outputs.image }}\`" >> "$GITHUB_STEP_SUMMARY"

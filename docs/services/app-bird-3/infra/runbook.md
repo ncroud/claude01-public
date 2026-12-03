@@ -24,6 +24,14 @@
 - 태그 예산만으로는 모든 비용이 잡히지 않는다(노드그룹 EC2, LB Controller가 만든 ALB, 공인 IPv4). 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3`을 넣고, 빠진 비용은 계정 전체 예산이 잡는다.
 - Budgets는 알림만 하고 몇 시간 늦다. 삭제 후 남은 자원 확인은 2장 스크립트로 한다.
 
+## 0-3. CI 역할과 GitHub 설정 (사용자 `lab`, 한 번)
+1. IAM → 역할 → 역할 생성 → **사용자 지정 신뢰 정책** → `services/app-bird-3/infra/iam/ci-role-trust.json` 붙여넣기(`<ACCOUNT_ID>` 바꿈). 신뢰 조건의 `sub`는 app-bird-2 CI 역할과 같은 형식(저장소·조직 ID 포함)이다.
+2. 권한 정책은 고르지 않고 다음 → 이름 `app-bird-3-ci`, 태그 `Service=app-bird-3`, `Env=lab`, `ManagedBy=manual` → 생성.
+3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/infra/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
+4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
+5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. 이후 `main`에 앱 코드가 바뀌면 자동, 아니면 Actions 화면에서 수동 실행.
+6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, arm64).
+
 ## 1. 만들기
 **처음 한 번 (남겨 두는 스택)**
 1. `lab-cert` 배포(us-east-1) → 인증서 발급 확인

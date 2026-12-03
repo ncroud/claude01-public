@@ -5,5 +5,9 @@
 | 파일 | 내용 |
 |---|---|
 | `lab-operators-policy.json` | 그룹 `lab-operators`에 붙이는 고객 관리형 정책 `lab-operators-policy` |
+| `ci-role-trust.json` | CI 역할 `app-bird-3-ci`의 신뢰 정책(GitHub OIDC, `claude01`의 `main`만) |
+| `ci-role-policy.json` | CI 역할 인라인 정책: ECR 로그인, `app-bird-3/*` 저장소 push만 |
+
+`<ACCOUNT_ID>`는 붙여 넣을 때 계정 ID로 바꾼다(저장소에는 적지 않는다).
 
 이름 규칙: 이 정책으로 만들 수 있는 자원은 이름이 `app-bird-3-`로 시작해야 한다(IAM 역할·정책·인스턴스 프로파일, S3 버킷, DynamoDB 테이블, ECR 저장소 `app-bird-3/…`). CloudFormation 스택은 `lab-`로 시작해야 바꾸거나 지울 수 있다.
