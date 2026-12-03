@@ -29,7 +29,7 @@
 2. 권한 정책은 고르지 않고 다음 → 이름 `app-bird-3-ci`, 태그 `Service=app-bird-3`, `Env=lab`, `ManagedBy=manual` → 생성.
 3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/infra/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
 4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
-5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. 이후 `main`에 앱 코드가 바뀌면 자동, 아니면 Actions 화면에서 수동 실행.
+5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **자동/수동 선택**: 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO`. `true`면 `main`의 앱 코드 변경 때 자동 + 수동 실행, 없거나 다른 값이면 수동 실행(Actions → app-bird-3-image → Run workflow)만. 기본은 변수 없음 = 수동.
 6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, arm64).
 
 ## 1. 만들기
@@ -67,14 +67,16 @@ deploy-stack.sh <스택>
 - 클러스터 안은 `helm upgrade --install`과 ArgoCD로 멱등하게 둔다.
 
 ## 4. 단계별 수동 설치 순서
+화면은 클러스터 없이도 뜨므로 먼저 만든다(사용자 2026-12-03). `/api`는 5단계 전까지 응답이 없다(안내 방식 lab-Q06).
+
 | 단계 | 내용 | 템플릿화 |
 |---|---|---|
-| 1 | ECR, Dockerfile, 이미지 빌드·push | `lab-base` 일부 |
-| 2 | VPC + EKS + 노드그룹, kubectl 접속 | `lab-base` VPC, `lab-cluster` |
-| 3 | 매니페스트 `kubectl apply`, 파드 확인 | Git `k8s/` |
-| 4 | LB Controller, ALB, ACM 서울, `origin-lab` | `lab-cluster` IAM, ArgoCD |
-| 5 | S3 프런트, CloudFront, ACM us-east-1, `lab` 레코드 | `lab-cert`, `lab-base` |
-| 6 | ArgoCD, 3~4단계를 Git 기준으로 전환 | 스크립트 |
+| 1 | ECR 저장소, Dockerfile, 이미지 CI(자동/수동 선택, 0-3장) | `lab-base` 일부 |
+| 2 | 화면: S3 프런트, CloudFront(`/api` 원본은 `origin-lab`으로 미리 지정), ACM us-east-1, `lab` 레코드, 화면 CI(lab 설정으로 빌드 → S3) | `lab-cert`, `lab-base` |
+| 3 | VPC + EKS + 노드그룹, kubectl 접속 | `lab-base` VPC, `lab-cluster` |
+| 4 | 매니페스트 `kubectl apply`, 파드 확인 | Git `k8s/` |
+| 5 | LB Controller, ALB, ACM 서울, `origin-lab` → `/api` 연결 | `lab-cluster` IAM, ArgoCD |
+| 6 | ArgoCD, 4~5단계를 Git 기준으로 전환 | 스크립트 |
 | 7 | 관측(Prometheus, Loki→S3, Grafana+CloudWatch) | ArgoCD |
 | 8 | Karpenter, 노드 증감을 관측 도구로 확인 | `lab-cluster`, ArgoCD |
 | 9 | 전체 삭제 → 재생성 리허설 | `prd.md` 6장 V1·V2 |

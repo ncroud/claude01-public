@@ -16,11 +16,11 @@
 ## 1. 단계별 설치 (단계마다 수동 → 템플릿화 → 재생성 확인)
 | 상태 | 단계 | 런북 |
 |---|---|---|
-| [~] | 1. Dockerfile·작업 넘기기 스위치(완료), ECR 저장소 `app-bird-3/api`(손으로, 태그 변경 불가, 완료), CI 역할·시크릿(`infra/runbook.md` 0-3장), 이미지 워크플로 첫 실행 | `infra/runbook.md` 4장 |
-| [ ] | 2. VPC + EKS + 노드그룹 | `infra/runbook.md` 4장 |
-| [ ] | 3. 매니페스트 수동 적용 | `infra/runbook.md` 4장 |
-| [ ] | 4. LB Controller, ALB, `origin-lab` | `infra/runbook.md` 4장 |
-| [ ] | 5. S3 프런트, CloudFront, `lab` | `infra/runbook.md` 4장 |
+| [~] | 1. Dockerfile·작업 넘기기 스위치(완료), ECR 저장소 `app-bird-3/api`(손으로, 태그 변경 불가, 완료), CI 역할·시크릿·자동/수동 변수(`infra/runbook.md` 0-3장), 이미지 워크플로 첫 실행 | `infra/runbook.md` 4장 |
+| [ ] | 2. 화면: S3, CloudFront, ACM us-east-1, `lab`, 화면 CI | `infra/runbook.md` 4장 |
+| [ ] | 3. VPC + EKS + 노드그룹 | `infra/runbook.md` 4장 |
+| [ ] | 4. 매니페스트 수동 적용 | `infra/runbook.md` 4장 |
+| [ ] | 5. LB Controller, ALB, `origin-lab` → `/api` | `infra/runbook.md` 4장 |
 | [ ] | 6. ArgoCD | `infra/runbook.md` 4장 |
 | [ ] | 7. 관측 | `infra/runbook.md` 4장 |
 | [ ] | 8. Karpenter | `infra/runbook.md` 4장 |

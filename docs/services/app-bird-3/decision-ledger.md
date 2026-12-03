@@ -7,6 +7,8 @@
 |---|---|---|---|---|
 | 1 | VPC 위치 | 다시 만드는 스택(EKS와 함께 삭제) | 남겨 두는 스택(무료, RDS·ElastiCache 자리) | Claude 제안, 사용자 대화 2026-12-03 |
 | 2 | CloudFront 도입 시점 | ALB 직결로 먼저 익히고 나중에 추가(Claude 제안) | 처음부터 CloudFront 하나로 고정 | 사용자 2026-12-03 |
+| 4 | 설치 순서 | 화면(S3·CloudFront)은 5단계, 클러스터 뒤 | 화면을 2단계로 앞당김(클러스터 없이 뜸) | 사용자 2026-12-03 |
+| 5 | 이미지 CI 실행 방식 | `main` 앱 코드 변경 시 자동 | 자동/수동 선택(저장소 변수 `LAB_IMAGE_AUTO`, 기본 수동) | 사용자 2026-12-03 |
 | 3 | 새 앱 작성 여부 | app-bird-3을 새 서비스로 작성 검토 | 앱은 app-bird-2 재사용, 플랫폼만 작성 | 사용자 2026-12-03 |
 
 ## 4. 질문(lab-Q) 항목별 출처·비고
@@ -21,3 +23,4 @@
 | lab-Q07 | import 방식 | 멱등성 대화(2026-12-03) |
 | lab-Q08 | 권한 경계 | IAM 정책 초안 작성 중(2026-12-03). `services/app-bird-2/infra/infrastructure.md` 5-1장의 같은 한계 |
 | lab-Q09 | 스위치 병합 시점 | Dockerfile 작성(2026-12-03). app-bird-2 백엔드 경로 변경이라 `.github/workflows/app-bird-2-backend.yml`이 돈다 |
+| lab-Q10 | lab 화면 주소·색인 | 설치 순서 변경 대화(2026-12-03). `services/app-bird-2/frontend/scripts/prerender.mjs`가 주소 설정으로 canonical·sitemap을 만듦 |
