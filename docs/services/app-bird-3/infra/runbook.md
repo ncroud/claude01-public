@@ -142,6 +142,15 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 
 **비용**: 사용하지 않을 때는 거의 0이다. S3에 몇 MB가 저장되고, CloudFront는 요청 수에 따라 과금되며, Route 53 호스팅 영역은 상용과 함께 쓴다(추가 비용 없음).
 
+## 4-3. 4단계 미리 준비한 것 (매니페스트)
+- `services/app-bird-3/k8s/` (README 참고). 클러스터가 생기면 CloudShell에서:
+  1. 저장소 받기: `git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01/services/app-bird-3/k8s`
+  2. 문법·스키마 확인(서버가 검사, 바꾸지 않음): `kubectl apply -k base --dry-run=server`
+  3. 적용: `bash apply.sh <이미지 태그>` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
+  4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
+- arm64 실행 확인(2026-12-03, 클러스터 없이): 파드 실행 파일을 arm64로 빌드해 QEMU로 lab 설정과 함께 실행. 헬스, 동기 계산(π(10^10)=455052511), 비동기 작업(π(10^11)=4118054813), 종료 신호 정리 모두 정상. 이미지 자체(distroless)는 클러스터에서 처음 확인한다(이 환경의 이미지 빌드는 프록시 때문에 실패).
+- 파드 역할(Pod Identity)은 3단계에서 만든다: 역할 `app-bird-3-api`, 테이블 `app-bird-3-data`만 읽기·쓰기, 네임스페이스 `app-bird-3`·서비스 계정 `api`에 연결.
+
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
 

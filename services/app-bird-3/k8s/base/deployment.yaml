@@ -1,0 +1,67 @@
+# 앱 파드(docs/services/app-bird-3/infra/infrastructure.md 4장).
+# 크기: 동기 1 + 비동기 1(계산 동시 2), 대기 3 → CPU 요청 1.5 / 상한 2, 메모리 512Mi. c7g.large 노드 하나에 파드 하나.
+# 종료: SIGTERM을 받으면 새 요청을 503으로 막고 진행 중 계산을 최대 POD_DRAIN_SECONDS(기본 320초) 기다린다.
+#   그래서 terminationGracePeriodSeconds는 330. preStop 10초는 ALB가 대상에서 빼는 시간.
+# 헬스: /api/health는 종료 중 503 → readiness만 쓴다. liveness는 포트만 본다(종료 중에 재시작당하지 않게).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: app-bird-3
+  labels: { app: api }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      serviceAccountName: api
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 330
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: app-bird-3/api   # 레지스트리 주소와 태그는 apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: SETTINGS_PATH, value: /config/settings.json }
+            - { name: AWS_REGION, value: ap-northeast-2 }
+            - { name: POD_MAX_SYNC, value: "1" }
+            - { name: POD_MAX_JOBS, value: "1" }
+            - { name: POD_MAX_QUEUE, value: "3" }
+            - { name: RUST_LOG, value: info }
+          resources:
+            requests: { cpu: 1500m, memory: 512Mi }
+            limits: { cpu: "2", memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: settings, mountPath: /config, readOnly: true }
+      volumes:
+        - name: settings
+          configMap: { name: api-settings }
