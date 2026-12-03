@@ -103,14 +103,16 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 **3) CloudFront 정책과 함수 (상용 설정을 복제한다)**
 1. 원본 요청 정책 `app-bird-3-origin`을 만든다.
    - 헤더: `Origin`, `Content-Type`, `Accept`, `CloudFront-Viewer-Address`(사용자 IP)
+   - 목록에 없는 헤더(`Content-Type` 등)는 입력란에 이름을 직접 적고 사용자 지정 헤더로 추가한다. 상용 정책도 이 4개다(`create-cloudfront.py`).
    - 쿠키: 모두. 쿼리 문자열: 모두. `Host`는 넣지 않는다.
+   - 상용 정책은 같이 쓰지 않고 복제해서 새로 만든다(사용자 2026-12-03, A안). lab 실험이 상용에 번지지 않고, lab을 지울 때 같이 지울 수 있다.
 2. 캐시 정책 `app-bird-3-api`를 만든다. 최소 0, 기본 0, 최대 1일로 두고, 쿼리 문자열을 캐시 키에 넣는다.
 3. 함수 `app-bird-3-spa`를 cloudfront-js-2.0으로 만들고 게시한다. 코드는 `services/app-bird-2/infra/create-cloudfront.py`의 SPA 함수와 같다. 점(`.`)이 없는 경로를 `/index.html`로 바꾼다.
 
 **4) CloudFront 배포**
 1. 원본 2개를 만든다.
    - S3 버킷, 원본 액세스 제어(OAC, SigV4 항상 서명)를 새로 만든다.
-   - 사용자 지정 원본 `origin-lab.nc2030.com`, HTTPS만 사용, 응답 제한 시간 60초. ALB는 5단계에 생기므로 그 전까지 `/api` 호출은 실패한다.
+   - 사용자 지정 원본 `origin-lab.nc2030.com`, HTTPS만 사용, 최소 원본 TLS 1.2(상용과 같음), 응답 제한 시간 60초. ALB는 5단계에 생기므로 그 전까지 `/api` 호출은 실패한다.
 2. 동작(위에서부터 순서대로)
    | 경로 | 원본 | 캐시 정책 | 원본 요청 정책 |
    |---|---|---|---|
