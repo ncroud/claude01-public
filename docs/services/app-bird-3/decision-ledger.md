@@ -24,3 +24,15 @@
 | lab-Q08 | 권한 경계 | IAM 정책 초안 작성 중(2026-12-03). `services/app-bird-2/infra/infrastructure.md` 5-1장의 같은 한계 |
 | lab-Q09 | 스위치 병합 시점 | Dockerfile 작성(2026-12-03). app-bird-2 백엔드 경로 변경이라 `.github/workflows/app-bird-2-backend.yml`이 돈다 |
 | lab-Q10 | lab 화면 주소·색인 | 설치 순서 변경 대화(2026-12-03). `services/app-bird-2/frontend/scripts/prerender.mjs`가 주소 설정으로 canonical·sitemap을 만듦 |
+| lab-Q11 | `main` 브랜치 보호가 켜져 있나 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q12 | ECR 수명 주기 규칙 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q13 | 이미지 CI 빌드 캐시 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q14 | lab CloudFront가 사용자 IP 헤더 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q15 | 사용자 `lab`이 상용 calc CloudFront를 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q16 | 파드·ALB 헬스체크 경로 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q17 | 파드 종료 때 처리 중 요청 보호 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q18 | 계산 중 파드가 죽으면 작업이 running에 멈추는  | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q19 | 앱의 비용 보호 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q20 | lab DynamoDB 테이블과 첫 관리자 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q21 | arm64 이미지가 실제 노드에서 도나 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |
+| lab-Q22 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 사전 검토(2026-12-03, Claude 제안, 사용자 기록 요청) |

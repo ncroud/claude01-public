@@ -3,6 +3,7 @@
 > 상태: **운영 문서** | 위치: `docs/services/app-bird-3/` | 결정되면 `decisions.md`로 옮긴다. 상태 라벨 뜻은 `common/decision-ledger.md` 0장.
 
 ## A. 질문
+> 앞으로 막힐 수 있는 곳(lab-Q11~lab-Q22)은 2026-12-03 사전 검토로 추가. 단계 순서는 `infra/runbook.md` 4장.
 | ID | 상태 | 질문 | 현재 안 | 관련 결정 | 근거 문서 |
 |---|---|---|---|---|---|
 | lab-Q01 | 미결정 | 앱 지표(Prometheus `/metrics`)를 app-bird-2에 추가하나 | 7단계 전에 결정. 처음엔 로그 기반 집계 | lab-D009 | `infra/infrastructure.md` 6장 |
@@ -10,11 +11,23 @@
 | lab-Q08 | 미결정 | `app-bird-3-*` 역할에 권한 경계를 강제하나 | 지금은 넓은 관리형 정책 붙이기만 거부. 사람이 늘면 경계 추가 | lab-Q03 | `infra/infrastructure.md` 8-2 |
 | lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q09 | 미결정 | 작업 넘기기 스위치(app-bird-2 코드 변경)를 언제 `main`에 병합하나 | 병합하면 상용 백엔드 CI가 Lambda를 다시 배포한다(기본값이 같아 동작은 그대로). 이미지 워크플로가 `main`에서만 실행되므로 CI 첫 실행 전에 병합해야 한다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
-| lab-Q10 | 미결정 | lab 화면 빌드에 lab 주소를 어떻게 넣고, 검색엔진 색인을 어떻게 막나 | 화면 빌드가 주소 설정으로 canonical·sitemap·robots.txt를 만든다. lab 빌드는 주소를 `https://lab.nc2030.com`으로 바꾸고 robots.txt `Disallow: /` + noindex. 설정 덮어쓰기 방식은 2단계에서 정함 | lab-D005 | `infra/runbook.md` 4장 |
+| lab-Q10 | 미결정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 화면 빌드가 주소 설정으로 canonical·sitemap·robots.txt를 만든다. 화면·백엔드를 **같은 방법 하나로**: 설정 도구에 lab 덮어쓰기 파일을 두고, lab 빌드는 주소 `https://lab.nc2030.com`, robots.txt `Disallow: /` + noindex. 2단계 | lab-D005 | `infra/runbook.md` 4장 |
 | lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
 | lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
+| lab-Q11 | 확인대기 | `main` 브랜치 보호가 켜져 있나(CI가 매니페스트 태그를 `main`에 직접 커밋할 수 있나) | 켜져 있으면 CI가 태그 변경 PR을 만들거나 CI만 예외 허용. 꺼져 있으면 직접 커밋(`GITHUB_TOKEN` 커밋은 워크플로를 다시 실행하지 않음) | lab-Q02 | `infra/infrastructure.md` 5장 |
+| lab-Q12 | 미결정 | ECR 수명 주기 규칙 | 최근 20개 유지(앱 배포 버전 보관 수와 같은 기준). 1단계 템플릿화 때 `lab-base`에 넣음 | lab-D010 | `infra/infrastructure.md` 2-1장 |
+| lab-Q13 | 이월 | 이미지 CI 빌드 캐시 | 기본이 수동 실행이라 당장 없음(실행마다 약 10~15분 예상). 자동으로 바꿀 때 추가 | lab-Q02 | `infra/infrastructure.md` 5장 |
+| lab-Q14 | 미결정 | lab CloudFront가 사용자 IP 헤더(`CloudFront-Viewer-Address`)를 원본에 넘기나 | 상용 calc와 같은 사용자 정의 원본 요청 정책을 `/api/*`에 적용. 빠뜨리면 모든 사용자가 같은 IP로 세져 한도에 걸림. 2단계 | lab-D004 | `services/app-bird-2/infra/infrastructure.md` 2장 |
+| lab-Q15 | 미결정 | 사용자 `lab`이 상용 calc CloudFront를 실수로 바꾸지 않게 하나 | IAM으로 막지 못함(`infra/infrastructure.md` 8-2). 2단계에서 배포 ID·태그를 확인하는 절차를 런북에 넣고, 가능하면 태그 조건 거부를 시험 | lab-D013 | `infra/infrastructure.md` 8장 |
+| lab-Q16 | 미결정 | 파드·ALB 헬스체크 경로 | 앱에 가벼운 GET이 없음. `/api/health` 추가(app-bird-2 코드, 상용 영향 없음). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q17 | 미결정 | 파드 종료 때 처리 중 요청 보호 | `axum::serve`에 정상 종료(SIGTERM) 추가(app-bird-2 코드). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q18 | 미결정 | 계산 중 파드가 죽으면 작업이 running에 멈추는 문제 | Lambda는 재시도가 있었으나 파드 안 계산은 없음. 오래된 running 작업을 실패 처리하는 규칙 추가(app-bird-2 코드). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q19 | 미결정 | 앱의 비용 보호(하루 상한, 1단계 일시 중지)가 파드에서 맞게 동작하나 | 계산 기준이 Lambda GB-초라 파드에서는 의미가 다름. lab 설정에서 끄거나 조정. 4단계 전 확인 | lab-D001 | `services/app-bird-2/infra/infrastructure.md` 6장 |
+| lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
+| lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
+| lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, t4g, ALB, 공인 IPv4, CloudFront 한국 전송)
