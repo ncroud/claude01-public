@@ -113,9 +113,18 @@ app-bird-2를 가져올 때:
   | CI 액션 | 커밋 SHA로 고정(기존 app-bird-2 워크플로와 같은 방식) |
   - 태그만 쓰면 같은 태그에 새 이미지가 올라올 수 있어 다이제스트를 함께 적는다. 올릴 때는 새 다이제스트로 바꾸고 다시 빌드·시험한다.
   - 확인(2026-12-03): 고정한 Dockerfile로 arm64·amd64 빌드 성공, amd64 실행 확인. arm64 컴퓨터에서 amd64를 만드는 경로(`gcc-x86-64-linux-gnu`)는 시험하지 못했다.
-- **작업 넘기기 스위치**: 환경 변수 `CALC_DISPATCH`. `lambda`(기본, worker Lambda 호출) / `local`(DynamoDB를 쓰면서 같은 프로세스에서 계산). 이미지는 `local`이 기본값이다. 계산은 요청 처리 스레드가 아니라 blocking 풀에서 돈다. 상용 Lambda는 기본값 `lambda` 그대로라 동작이 바뀌지 않는다.
+- **파드용 실행 파일**(lab-D014): `services/app-bird-2/pod/`. 상용 Lambda용 `backend/`는 손대지 않고, 별도 Cargo 작업공간에서 `backend/`의 `api`·`common` 라이브러리(라우터, App, 작업 실행)를 그대로 쓴다. `backend/` 밖이라 app-bird-2 배포 워크플로(`backend/**`)가 돌지 않는다. 크레이트 버전은 `pod/Cargo.lock`, Rust는 `pod/rust-toolchain.toml`로 backend와 같게 고정. 파드 운영에 필요한 것만 더한다.
+  | 기능 | 동작 | 설정(환경 변수) |
+  |---|---|---|
+  | 계산 동시 실행 제한 | 동시에 N개만 계산하고 나머지는 대기(queued). 대기열이 차면 `POST /api/jobs`가 503 `busy` | `POD_MAX_JOBS`(기본 2), `POD_MAX_QUEUE`(기본 8) |
+  | 정상 종료 | SIGTERM을 받으면 새 연결을 닫고 대기 작업은 실패(`shutdown`)로 기록, 실행 중인 계산은 끝날 때까지 기다린 뒤 종료 | `POD_DRAIN_SECONDS`(기본 `job.maxSeconds`+20 = 320) |
+  | 멈춘 작업 정리 | 작업 조회 때 running이 시작 뒤 `maxSeconds`×2+60초(660초), queued가 생성 뒤 그 ×(대기열 차례+1)초를 넘으면 실패(`interrupted`)로 바꿈(파드가 죽어 남은 작업) | 위 값에서 계산 |
+  | `GET /api/health` | DB를 부르지 않음. 정상 200, 종료 중 503 | — |
+  - 계산은 요청 처리 스레드가 아니라 blocking 스레드에서 돈다.
+  - 매니페스트(4단계): `terminationGracePeriodSeconds: 330`(POD_DRAIN_SECONDS보다 크게), `lifecycle.preStop.sleep` 10초(ALB에서 빠질 시간), probe와 ALB 헬스 체크는 `/api/health`.
+- **메모리 측정(2026-12-03, x86, 개발 모드)**: 가장 무거운 계산 `primeCount` 0~10^14 하나에 약 **150MB**·45초, `primeList`(폭 10^7) 약 13MB·0.5초, 대기 중 약 10MB. 동시 실행 수에 비례한다(4개 611MB). 파드 실행 파일로 4개를 N=2로 넣으면 최대 316MB, 2개씩 차례로 88초. **파드 memory limit은 N × 150MB + 여유**로 잡는다(N=2 → 512Mi, CPU 2). N을 늘리지 말고 파드 수를 늘린다(HPA → Karpenter).
 - **설정**: 이미지 안 `/app/settings.json`은 `config/settings`로 만든 상용 기본값이다. lab에서는 주소와 테이블 이름(`prd.md` 5장)을 바꾼 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다(3단계). lab 테이블은 IAM 정책상 이름이 `app-bird-3-`로 시작해야 한다.
-- **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(`dev: false`, `local_dispatch: true`)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
+- **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(당시 `backend/api`에 넣었던 스위치, 지금은 `pod/`로 옮김)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
 - 아직 안 한 것: worker를 별도 파드로 분리, 파드 여러 개일 때 작업 분산.
 
 ## 5. CI/CD

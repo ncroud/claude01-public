@@ -10,7 +10,7 @@
 | lab-Q02 | 부분확정 | app-bird-2 코드 변경 시 lab 이미지도 같은 커밋에서 빌드하나 | 사용자 2026-12-03: ECR은 CI용, **자동/수동을 고를 수 있게**(저장소 변수 `LAB_IMAGE_AUTO`, 기본 수동). 매니페스트 태그 자동 갱신은 `main` 브랜치 보호 확인 후 | lab-D005 | `infra/infrastructure.md` 5장 |
 | lab-Q08 | 미결정 | `app-bird-3-*` 역할에 권한 경계를 강제하나 | 지금은 넓은 관리형 정책 붙이기만 거부. 사람이 늘면 경계 추가 | lab-Q03 | `infra/infrastructure.md` 8-2 |
 | lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
-| lab-Q09 | 미결정 | 작업 넘기기 스위치(app-bird-2 코드 변경)를 언제 `main`에 병합하나 | 병합하면 상용 백엔드 CI가 Lambda를 다시 배포한다(기본값이 같아 동작은 그대로). 이미지 워크플로가 `main`에서만 실행되므로 CI 첫 실행 전에 병합해야 한다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q09 | 미결정 | 이 브랜치를 언제 `main`에 병합하나 | 파드용 코드를 `services/app-bird-2/pod/`로 옮겨(lab-D014) 상용 `backend/`는 `main`과 같다. 병합해도 상용 배포 워크플로는 돌지 않는다. 이미지 워크플로가 `main`에서만 실행되므로 CI 첫 실행 전에 병합해야 한다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q10 | 미결정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 화면 빌드가 주소 설정으로 canonical·sitemap·robots.txt를 만든다. 화면·백엔드를 **같은 방법 하나로**: 설정 도구에 lab 덮어쓰기 파일을 두고, lab 빌드는 주소 `https://lab.nc2030.com`, robots.txt `Disallow: /` + noindex. 2단계 | lab-D005 | `infra/runbook.md` 4장 |
 | lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
@@ -21,14 +21,14 @@
 | lab-Q13 | 이월 | 이미지 CI 빌드 캐시 | 기본이 수동 실행이라 당장 없음(실행마다 약 10~15분 예상). 자동으로 바꿀 때 추가 | lab-Q02 | `infra/infrastructure.md` 5장 |
 | lab-Q14 | 미결정 | lab CloudFront가 사용자 IP 헤더(`CloudFront-Viewer-Address`)를 원본에 넘기나 | 상용 calc와 같은 사용자 정의 원본 요청 정책을 `/api/*`에 적용. 빠뜨리면 모든 사용자가 같은 IP로 세져 한도에 걸림. 2단계 | lab-D004 | `services/app-bird-2/infra/infrastructure.md` 2장 |
 | lab-Q15 | 미결정 | 사용자 `lab`이 상용 calc CloudFront를 실수로 바꾸지 않게 하나 | IAM으로 막지 못함(`infra/infrastructure.md` 8-2). 2단계에서 배포 ID·태그를 확인하는 절차를 런북에 넣고, 가능하면 태그 조건 거부를 시험 | lab-D013 | `infra/infrastructure.md` 8장 |
-| lab-Q16 | 미결정 | 파드·ALB 헬스체크 경로 | 앱에 가벼운 GET이 없음. `/api/health` 추가(app-bird-2 코드, 상용 영향 없음). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
-| lab-Q17 | 미결정 | 파드 종료 때 처리 중 요청 보호 | `axum::serve`에 정상 종료(SIGTERM) 추가(app-bird-2 코드). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
-| lab-Q18 | 미결정 | 계산 중 파드가 죽으면 작업이 running에 멈추는 문제 | Lambda는 재시도가 있었으나 파드 안 계산은 없음. 오래된 running 작업을 실패 처리하는 규칙 추가(app-bird-2 코드). 4단계 전 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q16 | 확정 | 파드·ALB 헬스체크 경로 | `pod/`에 `GET /api/health` 추가(DB 호출 없음, 종료 중 503). 상용에는 없음(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q17 | 확정 | 파드 종료 때 처리 중 요청 보호 | `pod/`에서 SIGTERM 처리: 새 연결 닫기, 대기 작업 취소, 실행 중 계산은 최대 320초 기다림. 매니페스트 종료 유예 330초·preStop 10초(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q18 | 확정 | 계산 중 파드가 죽으면 작업이 running에 멈추는 문제 | `pod/`에서 작업 조회 때 기준 시간을 넘은 queued·running을 실패(`interrupted`)로 바꾼다. 재시도는 사용자가 다시 요청(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q19 | 미결정 | 앱의 비용 보호(하루 상한, 1단계 일시 중지)가 파드에서 맞게 동작하나 | 계산 기준이 Lambda GB-초라 파드에서는 의미가 다름. lab 설정에서 끄거나 조정. 4단계 전 확인 | lab-D001 | `services/app-bird-2/infra/infrastructure.md` 6장 |
 | lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
 | lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
 | lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |
-| lab-Q23 | 미결정 | 파드 안 계산 동시 실행 제한 | Lambda는 예약 동시성이 막았지만 파드(`CALC_DISPATCH=local`)는 제한이 없어 몰리면 CPU·메모리 부족으로 파드가 죽는다. `local`일 때만 세마포어로 제한하고 값은 설정으로 뺀다(lab 값은 app-bird-3가 정함). 3단계 전, Q16~Q19와 함께 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q23 | 확정 | 파드 안 계산 동시 실행 제한 | `pod/`에서 동시 `POD_MAX_JOBS`(기본 2)개, 대기 `POD_MAX_QUEUE`(기본 8)개, 넘으면 503. 계산 하나 최대 약 150MB(측정)라 memory limit은 N×150MB+여유(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q24 | 이월 | 앱 지표(`/metrics`) | 요청 수·지연·실행 중 계산 수를 Prometheus 형식으로 내보낸다. 로그는 이미 JSON이라 Loki는 바로 된다. 7단계 전 | lab-D001 | `infra/infrastructure.md` 6장 |
 | lab-Q25 | 미결정 | 고정한 버전을 어떻게 올리나 | 기반 이미지·GitHub Action은 Dependabot(`services/app-bird-3/image`만, 월 1회 PR). BuildKit(워크플로 변수)과 apt 패키지 버전은 봇이 못 읽어 손으로 올린다 | lab-D010 | `infra/infrastructure.md` 4장 |
 

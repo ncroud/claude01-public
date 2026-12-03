@@ -15,6 +15,7 @@ on:
       - '!services/app-bird-2/backend/wasm/**'
       - services/app-bird-2/config/**
       - services/app-bird-2/service.yaml
+      - services/app-bird-2/pod/**
       - services/app-bird-3/image/**
       - .github/workflows/app-bird-3-image.yml
   workflow_dispatch:

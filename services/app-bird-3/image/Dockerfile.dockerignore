@@ -1,6 +1,8 @@
-# 이미지 빌드에 필요한 것: backend/, config/, service.yaml
+# 이미지 빌드에 필요한 것: backend/(api·common 라이브러리, 설정 도구), pod/, config/, service.yaml
 *
 !backend/
 !config/
 !service.yaml
+!pod/
 backend/target/
+pod/target/
