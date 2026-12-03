@@ -82,6 +82,58 @@ deploy-stack.sh <스택>
 | 8 | Karpenter, 노드 증감을 관측 도구로 확인 | `lab-cluster`, ArgoCD |
 | 9 | 전체 삭제 → 재생성 리허설 | `prd.md` 6장 V1·V2 |
 
+## 4-2. 2단계 콘솔 절차 (화면: 인증서·S3·CloudFront·레코드)
+AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로그인한다. 모든 자원에 `Project=app-bird-3` 태그를 붙인다.
+
+**시작 전 확인: 상용 배포를 건드리지 않기**
+- 상용 calc CloudFront 배포 ID는 `<CF_DISTRIBUTION_ID>`다. 이 배포는 열지도, 고치지도 않는다.
+- 편집 화면에 들어가기 전에 배포 ID, 대체 도메인, 태그를 확인한다. 대체 도메인은 `lab.nc2030.com`이어야 하고, 태그는 `Project=app-bird-3`이어야 한다.
+- 상용 정책(`app-bird-2-...`)은 고치지 않는다. 필요하면 복제해서 `app-bird-3-...` 이름으로 새로 만든다.
+
+**1) ACM 인증서 (리전: 미국 동부 버지니아 북부, us-east-1)**
+1. ACM → 인증서 요청 → 퍼블릭 인증서를 고른다.
+2. 도메인 `lab.nc2030.com`을 넣고 DNS 검증을 고른다. 태그 `Project=app-bird-3`을 붙인다.
+3. "Route 53에서 레코드 생성"을 누른다. 상태가 "발급됨"으로 바뀔 때까지 기다린다(보통 몇 분).
+
+**2) S3 버킷 (리전: 서울, ap-northeast-2)**
+1. 버킷 이름은 `app-bird-3-frontend-<계정 ID 대신 임의 접미사>`로 정한다. 실제 이름은 6장에 적는다.
+2. 퍼블릭 액세스 차단은 4개 모두 켠다. 버전 관리는 끈다. 기본 암호화는 SSE-S3로 둔다. 태그를 붙인다.
+3. 버킷 정책은 CloudFront를 만든 뒤 콘솔이 보여 주는 OAC 정책을 붙여 넣는다.
+
+**3) CloudFront 정책과 함수 (상용 설정을 복제한다)**
+1. 원본 요청 정책 `app-bird-3-origin`을 만든다.
+   - 헤더: `Origin`, `Content-Type`, `Accept`, `CloudFront-Viewer-Address`(사용자 IP)
+   - 쿠키: 모두. 쿼리 문자열: 모두. `Host`는 넣지 않는다.
+2. 캐시 정책 `app-bird-3-api`를 만든다. 최소 0, 기본 0, 최대 1일로 두고, 쿼리 문자열을 캐시 키에 넣는다.
+3. 함수 `app-bird-3-spa`를 cloudfront-js-2.0으로 만들고 게시한다. 코드는 `services/app-bird-2/infra/create-cloudfront.py`의 SPA 함수와 같다. 점(`.`)이 없는 경로를 `/index.html`로 바꾼다.
+
+**4) CloudFront 배포**
+1. 원본 2개를 만든다.
+   - S3 버킷, 원본 액세스 제어(OAC, SigV4 항상 서명)를 새로 만든다.
+   - 사용자 지정 원본 `origin-lab.nc2030.com`, HTTPS만 사용, 응답 제한 시간 60초. ALB는 5단계에 생기므로 그 전까지 `/api` 호출은 실패한다.
+2. 동작(위에서부터 순서대로)
+   | 경로 | 원본 | 캐시 정책 | 원본 요청 정책 |
+   |---|---|---|---|
+   | `/api/admin/*` | origin-lab | CachingDisabled | app-bird-3-origin |
+   | `/api/jobs/*` | origin-lab | CachingDisabled | app-bird-3-origin |
+   | `/api/*` | origin-lab | app-bird-3-api | app-bird-3-origin |
+   | 기본(`*`) | S3 | CachingOptimized | 없음 |
+   - 모든 동작에 HTTPS로 리디렉션과 응답 헤더 정책 SecurityHeadersPolicy를 적용한다. `/api` 동작은 허용 메서드를 GET~DELETE 전체로 둔다.
+   - 기본 동작의 뷰어 요청에 함수 `app-bird-3-spa`를 연결한다.
+3. 설정: 대체 도메인 `lab.nc2030.com`, 1)의 인증서, 기본 루트 객체 `index.html`, 가격 등급은 북미·유럽·아시아(PriceClass_200). 태그를 붙인다.
+4. 만든 뒤 S3 버킷 정책에 OAC 정책을 붙여 넣는다. 배포 ID는 6장에 적는다.
+
+**5) Route 53 레코드**
+1. `nc2030.com` 호스팅 영역 → 레코드 생성 → 이름 `lab`, 유형 A, 별칭, 대상은 4)의 배포.
+2. AAAA도 같은 방식으로 만든다.
+
+**6) 확인**
+- `https://lab.nc2030.com`: 화면 CI로 파일을 올리기 전에는 403 또는 404가 정상이다.
+- `/api/health`: 5단계 전에는 502 또는 504가 정상이다.
+- 상용 `calc.nc2030.com`이 그대로 열리는지 확인한다.
+
+**비용**: 사용하지 않을 때는 거의 0이다. S3에 몇 MB가 저장되고, CloudFront는 요청 수에 따라 과금되며, Route 53 호스팅 영역은 상용과 함께 쓴다(추가 비용 없음).
+
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
 
