@@ -142,3 +142,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 ## 6. 실제 값 기록 (계정 ID·비밀값 제외)
 | 항목 | 값 |
 |---|---|
+| 프런트 S3 버킷 | `<FRONTEND_BUCKET>` (서울) |
+| lab CloudFront 배포 이름 | `app-bird-3-lab` (종량제, WAF 없음, Origin Shield 없음) |
+| lab CloudFront 배포 ID | `<CF_DISTRIBUTION_ID>` (상용 `<CF_DISTRIBUTION_ID>`와 다름) |
+| lab CloudFront 도메인 | `<CF_DOMAIN>.cloudfront.net` |
