@@ -2,8 +2,12 @@
 
 | 경로 | 단계 | 내용 |
 |---|---|---|
-| `base/` | 4 | 네임스페이스 `app-bird-3`, 서비스 계정 `api`, Deployment `api`, Service `api`, ConfigMap `api-settings`(lab 설정) |
-| `ingress/` | 5 | ALB Ingress 초안(LB Controller, external-dns 설치 뒤) |
+| `base/01-namespace.yaml` | 4 | M1 네임스페이스 `app-bird-3` |
+| `base/02-serviceaccount.yaml` | 4 | M2 서비스 계정 `api`(Pod Identity로 AWS 권한 연결) |
+| `base/03-deployment.yaml` | 4 | M3 Deployment `api`(파드 정의) |
+| `base/04-service.yaml` | 4 | M4 Service `api`(파드 앞 고정 주소) |
+| `base/kustomization.yaml` + `settings.lab.json` | 4 | M5 ConfigMap `api-settings`(lab 설정) 생성과 묶음 |
+| `ingress/06-ingress.yaml` | 5 | M6 Ingress `api`: ALB 초안(LB Controller, external-dns 설치 뒤) |
 | `make-settings.sh` | - | `base/settings.lab.json` 생성(`--check`: 최신인지 확인) |
 | `apply.sh` | 4 | 레지스트리 주소·태그를 넣어 `kubectl apply -k`, 롤아웃 확인 |
 

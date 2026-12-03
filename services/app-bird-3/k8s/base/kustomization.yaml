@@ -2,12 +2,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - namespace.yaml
-  - serviceaccount.yaml
-  - deployment.yaml
-  - service.yaml
+  - 01-namespace.yaml
+  - 02-serviceaccount.yaml
+  - 03-deployment.yaml
+  - 04-service.yaml
 configMapGenerator:
-  # 이미지 안 설정은 상용 값(상용 테이블 이름 등)이라 lab 설정을 따로 넣는다. make-settings.sh가 만든다.
+  # 05: 이미지 안 설정은 상용 값(상용 테이블 이름 등)이라 lab 설정을 따로 넣는다. make-settings.sh가 만든다.
   - name: api-settings
     namespace: app-bird-3
     files:
