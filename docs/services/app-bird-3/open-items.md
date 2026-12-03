@@ -3,7 +3,7 @@
 > 상태: **운영 문서** | 위치: `docs/services/app-bird-3/` | 결정되면 `decisions.md`로 옮긴다. 상태 라벨 뜻은 `common/decision-ledger.md` 0장.
 
 ## A. 질문
-> 앞으로 막힐 수 있는 곳(lab-Q11~lab-Q22)은 2026-12-03 사전 검토로 추가. 단계 순서는 `infra/runbook.md` 4장.
+> 앞으로 막힐 수 있는 곳(lab-Q11~lab-Q25)은 2026-12-03 사전 검토로 추가. 단계 순서는 `infra/runbook.md` 4장.
 | ID | 상태 | 질문 | 현재 안 | 관련 결정 | 근거 문서 |
 |---|---|---|---|---|---|
 | lab-Q01 | 미결정 | 앱 지표(Prometheus `/metrics`)를 app-bird-2에 추가하나 | 7단계 전에 결정. 처음엔 로그 기반 집계 | lab-D009 | `infra/infrastructure.md` 6장 |
@@ -28,6 +28,9 @@
 | lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
 | lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
 | lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |
+| lab-Q23 | 미결정 | 파드 안 계산 동시 실행 제한 | Lambda는 예약 동시성이 막았지만 파드(`CALC_DISPATCH=local`)는 제한이 없어 몰리면 CPU·메모리 부족으로 파드가 죽는다. `local`일 때만 세마포어로 제한하고 값은 설정으로 뺀다(lab 값은 app-bird-3가 정함). 3단계 전, Q16~Q19와 함께 | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q24 | 이월 | 앱 지표(`/metrics`) | 요청 수·지연·실행 중 계산 수를 Prometheus 형식으로 내보낸다. 로그는 이미 JSON이라 Loki는 바로 된다. 7단계 전 | lab-D001 | `infra/infrastructure.md` 6장 |
+| lab-Q25 | 미결정 | 고정한 버전을 어떻게 올리나 | 기반 이미지·GitHub Action은 Dependabot(`services/app-bird-3/image`만, 월 1회 PR). BuildKit(워크플로 변수)과 apt 패키지 버전은 봇이 못 읽어 손으로 올린다 | lab-D010 | `infra/infrastructure.md` 4장 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, t4g, ALB, 공인 IPv4, CloudFront 한국 전송)

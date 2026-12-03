@@ -96,7 +96,7 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
 
 app-bird-2를 가져올 때:
-- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
+- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. OCI 라벨로 출처와 커밋(`org.opencontainers.image.revision`)을 남긴다. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
   ```
   cd services/app-bird-2
   docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .

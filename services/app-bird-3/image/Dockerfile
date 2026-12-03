@@ -44,6 +44,11 @@ RUN case "$TARGETARCH" in arm64) T=aarch64-unknown-linux-gnu ;; amd64) T=x86_64-
  && cp "target/$T/release/api" /out/api
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+ARG COMMIT=local
+# 이미지만 보고 출처·커밋을 알 수 있게(OCI 표준 라벨). docker inspect, ECR 콘솔에서 보인다
+LABEL org.opencontainers.image.title="app-bird-3 api (app-bird-2 앱)" \
+      org.opencontainers.image.source="https://github.com/ncroud/claude01" \
+      org.opencontainers.image.revision="$COMMIT"
 WORKDIR /app
 COPY --from=build /out/api /app/api
 COPY --from=build /out/settings.json /app/settings.json
