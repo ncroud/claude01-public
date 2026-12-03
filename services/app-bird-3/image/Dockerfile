@@ -6,7 +6,7 @@
 # 빌드(저장소 루트에서):  docker buildx build --platform linux/arm64 -f services/app-bird-3/image/Dockerfile -t app-bird-2-api services/app-bird-2
 # 실행:  docker run -p 8080:8080 -e AWS_REGION=ap-northeast-2 app-bird-2-api
 #   - 설정: 이미지 안 /app/settings.json(config/settings로 만든 기본값). 다른 값은 파일을 마운트하고 SETTINGS_PATH로 지정
-#   - 파드 설정: POD_MAX_JOBS(동시 계산, 기본 2), POD_MAX_QUEUE(대기, 기본 8), POD_DRAIN_SECONDS(종료 때 기다림, 기본 job.maxSeconds+20)
+#   - 파드 설정: POD_MAX_SYNC(동기 계산 동시, 기본 1), POD_MAX_JOBS(비동기 동시, 기본 1), POD_MAX_QUEUE(비동기 대기, 기본 3), POD_DRAIN_SECONDS(종료 때 기다림, 기본 job.maxSeconds+20)
 #
 # 빌드 단계는 빌드하는 컴퓨터의 아키텍처에서 돌고(BUILDPLATFORM), 대상 아키텍처(TARGETARCH)로 교차 컴파일한다.
 # QEMU로 컴파일하지 않으므로 x86 컴퓨터에서 arm64 이미지를 만들어도 빠르다.

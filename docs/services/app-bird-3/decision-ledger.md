@@ -13,6 +13,7 @@
 | 6 | 파드용 코드 위치 | `backend/api`에 스위치 `CALC_DISPATCH` 추가(상용 코드 변경) | `services/app-bird-2/pod/` 별도 작업공간, `backend/`는 원복(lab-D014) | 사용자 2026-12-03 |
 | 8 | 이미지 CI 기본값 | 수동(변수 `LAB_IMAGE_AUTO=true`일 때만 자동) | 자동(코드 변경 시), 끄기는 `LAB_IMAGE_AUTO=false`. 시크릿 없으면 건너뜀 | 사용자 2026-12-03 |
 | 9 | 비동기 작업 처리 | 받은 파드 메모리 대기열(파드에 고정) | SQS 공유 대기열(lab-D015) | 사용자 2026-12-03 |
+| 10 | 파드당 동시 계산 | 비동기 2 + 대기 8, 동기 제한 없음 | 동기 1(넘으면 즉시 503) + 비동기 1 + 대기 3, CPU 2·메모리 512Mi. running 판정 660→360초 | 사용자 2026-12-03 |
 | 7 | Dockerfile 위치 | `services/app-bird-2/Dockerfile` | `services/app-bird-3/image/Dockerfile`(포장 방법과 앱 소스 분리) | 사용자 2026-12-03 |
 
 ## 4. 질문(lab-Q) 항목별 출처·비고
