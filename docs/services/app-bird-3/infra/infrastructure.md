@@ -30,13 +30,52 @@
 | `lab-base` | 서울 | VPC·서브넷·IGW·게이트웨이 엔드포인트, ECR, S3 프런트, S3 로그(수명 주기), DynamoDB(lab, TTL), CloudFront, Route 53 `lab` 레코드, ACM 서울(`origin-lab`), CI용 OIDC 역할 | 남겨 둠. 데이터 자원 `DeletionPolicy: Retain` |
 | `lab-cluster` | 서울 | EKS, 관리형 노드그룹, 클러스터·노드 IAM, Pod Identity 역할(앱, LB Controller, external-dns, Loki, Grafana), (Karpenter용 SQS·EventBridge) | **테스트 때마다 만들고 지움** |
 
-CloudFormation 밖에서 생기는 자원:
-| 자원 | 만드는 주체 | 지울 때 |
-|---|---|---|
-| ALB | LB Controller(Ingress) | Ingress 삭제 → ALB 사라짐 확인 |
-| `origin-lab` 레코드 값 | external-dns | 레코드는 남겨도 됨(다음 생성 때 갱신) |
-| Karpenter 노드(EC2) | Karpenter(NodePool) | NodePool 삭제 → EC2 정리 확인 |
-| 이미지 | CI | ECR 수명 주기 규칙 |
+### 2-1. 누가 만드나 (최종 상태 기준)
+CloudFormation은 AWS 자원만 만든다. 학습 원칙상 2-1-3·2-1-4도 처음 한 번은 손으로 만든 뒤 템플릿으로 옮긴다(`infra/runbook.md` 3장).
+
+**2-1-1. 손으로, 한 번 (루트)**
+| 항목 | 손으로 하는 이유 |
+|---|---|
+| IAM 사용자 `lab`, 그룹, 정책, MFA, 접근 키 | CloudFormation을 실행할 권한 자체(8장) |
+| GitHub OIDC 공급자 | 계정 공용 자원, `lab`에게는 거부 |
+| Budgets 예산, 비용 할당 태그 활성화 | 루트 작업 |
+| 할당량 증설(GPU 등) | AWS 승인 필요 |
+| Route 53 호스팅 영역 `nc2030.com` | 이미 있음. `stock`이 있어 CloudFormation이 소유하지 않는다(읽기만) |
+
+**2-1-2. 손으로, 한 번 (사용자 `lab`)**
+| 항목 | 손으로 하는 이유 |
+|---|---|
+| ArgoCD가 Git을 읽을 자격 증명 | `claude01`이 비공개 저장소. 값은 SSM SecureString에 한 번 넣고 스크립트가 읽는다. Git에 두지 않는다 |
+| GitHub 저장소 변수·시크릿(CI 역할 ARN 등) | GitHub 쪽 설정 |
+| 앱 첫 관리자 등록(`services/app-bird-2/scripts/admin-set.py`) | DynamoDB가 남겨 두는 스택이라 한 번 |
+| Grafana 관리자 비밀번호 | SSM SecureString에 한 번 |
+| us-east-1 인증서 ARN을 `lab-base` 파라미터로 전달 | 스택 출력값은 리전을 넘어 참조할 수 없다. 스크립트로 자동화 가능 |
+
+**2-1-3. CloudFormation, 한 번 만들고 남겨 둠**: `lab-cert`, `lab-base`(위 표). 인증서 DNS 검증 레코드는 호스팅 영역 ID를 주면 자동. EKS 컨트롤 플레인 로그 그룹도 `lab-base`에서 보관 기간을 정해 미리 만든다(EKS가 만들면 보관 기간 없이 쌓이고 클러스터를 지워도 남는다).
+
+**2-1-4. CloudFormation, 테스트할 때마다**: `lab-cluster`. EKS, 관리형 노드그룹, 클러스터·노드 IAM, EKS 애드온(vpc-cni, coredns, kube-proxy, pod-identity-agent), Pod Identity 역할과 연결, access entry(`lab` 관리자), Karpenter용 SQS·EventBridge.
+
+**2-1-5. 스크립트 (자동, CloudFormation 아님)**: kubeconfig 설정, ArgoCD 설치(`helm upgrade --install`)와 SSM의 Git 자격 증명으로 저장소 연결, 삭제 전 정리(NodePool·Ingress·PVC 삭제와 확인).
+
+**2-1-6. ArgoCD (Git)**: LB Controller, external-dns, 앱(Deployment, Service, Ingress, ConfigMap), 관측 도구, Karpenter(Helm, NodePool, EC2NodeClass). 3장.
+
+**2-1-7. CI**: 이미지 빌드 → ECR push, 프런트 빌드 → S3 업로드, 매니페스트 이미지 태그 커밋. 5장.
+
+**2-1-8. 아무도 직접 만들지 않지만 생기는 것 (스택을 지워도 남을 수 있음)**
+| 자원 | 만드는 주체 | 남으면 | 지울 때 |
+|---|---|---|---|
+| ALB, 대상 그룹, 보안 그룹 | LB Controller(Ingress) | ALB 과금, VPC 정리 실패 | Ingress 삭제 → 사라짐 확인 |
+| Karpenter EC2 | Karpenter(NodePool) | EC2 과금 | NodePool 삭제 → 종료 확인 |
+| EBS 볼륨 | PVC(관측 도구가 쓸 경우) | 볼륨 과금 | PVC 삭제 → 볼륨 삭제 확인(StorageClass 회수 정책 Delete) |
+| `origin-lab` 레코드 값, 소유 표시 TXT | external-dns | 과금 없음 | 남겨 둠, 다음 생성 때 갱신 |
+| 이미지 | CI | 저장 과금 | ECR 수명 주기 규칙 |
+
+```
+한 번:      [2-1-1 루트] → [2-1-2 lab] → [2-1-3 CFN 남겨 둠]
+테스트마다: [2-1-4 CFN 클러스터] → [2-1-5 스크립트] → [2-1-6 ArgoCD] → 2-1-8이 저절로 생김
+            [2-1-7 CI]는 클러스터와 상관없이 항상
+지울 때:    [2-1-5 스크립트로 2-1-8 정리·확인] → [2-1-4 스택 삭제]
+```
 
 클러스터가 꺼져 있으면 화면(S3)은 뜨고 `/api`는 원본 연결 실패가 난다. 안내 방식은 lab-Q06.
 

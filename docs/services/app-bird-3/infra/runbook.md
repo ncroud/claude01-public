@@ -30,8 +30,9 @@
 ## 2. 지우기 (테스트 종료)
 1. NodePool 삭제 → Karpenter EC2가 모두 종료됐는지 확인
 2. Ingress 삭제 → ALB가 사라졌는지 확인
-3. `lab-cluster` 스택 삭제
-4. 남은 과금 자원 확인: EC2, ELB, ENI, EIP(`Service=app-bird-3` 태그와 VPC 기준)
+3. PVC 삭제 → EBS 볼륨이 사라졌는지 확인
+4. `lab-cluster` 스택 삭제
+5. 남은 과금 자원 확인: EC2, ELB, EBS, ENI, EIP(`Service=app-bird-3` 태그와 VPC 기준). 무엇이 남을 수 있는지는 `infra/infrastructure.md` 2-1장
 
 `lab-base`·`lab-cert`는 지우지 않는다. 지울 때는 사용자 허락 후, Retain 자원(S3, DynamoDB, ECR)은 따로 판단한다.
 
