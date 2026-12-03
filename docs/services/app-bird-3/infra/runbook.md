@@ -74,7 +74,7 @@ deploy-stack.sh <스택>
 |---|---|---|
 | 1 | ECR 저장소, Dockerfile, 이미지 CI(자동/수동 선택, 0-3장) | `lab-base` 일부 |
 | 2 | 화면: S3 프런트, CloudFront(`/api` 원본은 `origin-lab`으로 미리 지정), ACM us-east-1, `lab` 레코드, 화면 CI(lab 설정으로 빌드 → S3) | `lab-cert`, `lab-base` |
-| 3 | VPC + EKS + 노드그룹, kubectl 접속 | `lab-base` VPC, `lab-cluster` |
+| 3 | VPC + EKS + 노드그룹, kubectl 접속 | `lab-base` VPC(콘솔로 먼저 만듦 2026-12-03), `lab-cluster` |
 | 4 | 매니페스트 `kubectl apply`, 파드 확인 | Git `k8s/` |
 | 5 | LB Controller, ALB, ACM 서울, `origin-lab` → `/api` 연결 | `lab-cluster` IAM, ArgoCD |
 | 6 | ArgoCD, 4~5단계를 Git 기준으로 전환 | 스크립트 |
@@ -162,3 +162,8 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 | lab CloudFront 배포 ID | 화면에서 옮겨 적지 않고 도메인으로 찾는다(글자 O와 숫자 0 혼동으로 한 번 틀림): `aws cloudfront list-distributions --query "DistributionList.Items[?Aliases.Items[0]=='lab.nc2030.com'].Id" --output text` |
 | lab 인증서 | us-east-1, `lab.nc2030.com`, ISSUED, 배포에 연결됨(2026-12-03 확인) |
 | lab CloudFront 도메인 | `<CF_DOMAIN>.cloudfront.net` |
+| VPC | 이름 `app-bird-3`, `10.0.0.0/16`, NAT 없음, DNS 호스트 이름 켬(2026-12-03) |
+| 서브넷 | `app-bird-3-public-ap-northeast-2c`, `…-2d`(퍼블릭, 공인 IP 자동 할당, 태그 `kubernetes.io/role/elb=1`, `karpenter.sh/discovery=app-bird-3`). c7g.large는 2a~2d 모두 가능 |
+| VPC 엔드포인트 | S3·DynamoDB 게이트웨이(무료) |
+| 서울 인증서 | `origin-lab.nc2030.com`(5단계 ALB용) |
+| DynamoDB | `app-bird-3-data`(pk/sk, TTL `expiresAt`, 온디맨드, 삭제 방지) |
