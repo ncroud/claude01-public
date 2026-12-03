@@ -19,6 +19,7 @@
 | lab-D012 | 확장(GPU, STT·TTS, Redis, RDS, Karpenter)은 **자리만 열어 두고** 필요할 때 단계로 추가한다. 앱 요구는 앱 선언 파일 `needs`로 적는다 | 2026-12-03 |
 | lab-D013 | 사람 작업용 권한은 **별도 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`**(`services/app-bird-3/infra/iam/lab-operators-policy.json`). 루트가 적용, 허용·거부 12개 항목 확인(`infra/runbook.md` 0-1장) | 2026-12-03 |
 | lab-D014 | **파드용 코드는 `services/app-bird-2/pod/`에 따로** 둔다. 상용 Lambda용 `backend/`는 바꾸지 않고, 별도 Cargo 작업공간에서 그 라이브러리를 그대로 쓴다. 동시 실행 제한·정상 종료·멈춘 작업 정리·`/api/health`는 여기에만 있다. 이미지 빌드 전용 | 2026-12-03 |
+| lab-D015 | **비동기 작업은 SQS 공유 대기열**(일반 큐 + DLQ, `lab-base`). 모든 파드가 한 대기열을 나눠 쓰고 죽으면 다른 파드가 이어받는다. 중복은 조건부 상태 변경으로 멱등 처리. Kafka·DynamoDB 대기열은 비교 후 제외(`infra/infrastructure.md` 4-1장) | 2026-12-03 |
 
 ## 변경 이력
 | 날짜 | 내용 |
@@ -26,3 +27,4 @@
 | 2026-12-03 | 처음 작성. VPC는 처음에 다시 만드는 스택이었으나 RDS·ElastiCache 자리를 위해 남겨 두는 스택으로 옮김(`decision-ledger.md` 2장 #1) |
 | 2026-12-03 | lab-Q03을 lab-D013으로 확정(정책 적용·확인 완료) |
 | 2026-12-03 | lab-D014 추가(사용자: 파드용은 별도로, 기존 백엔드 코드 원복). lab-Q16·Q17·Q18·Q23 확정 |
+| 2026-12-03 | lab-D015 추가(사용자: SQS로 정함) |

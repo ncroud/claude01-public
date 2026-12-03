@@ -27,7 +27,7 @@
 | 스택 | 리전 | 내용 | 수명 |
 |---|---|---|---|
 | `lab-cert` | us-east-1 | CloudFront용 ACM(`lab.nc2030.com`) | 남겨 둠 |
-| `lab-base` | 서울 | VPC·서브넷·IGW·게이트웨이 엔드포인트, ECR, S3 프런트, S3 로그(수명 주기), DynamoDB(lab, TTL), CloudFront, Route 53 `lab` 레코드, ACM 서울(`origin-lab`), CI용 OIDC 역할 | 남겨 둠. 데이터 자원 `DeletionPolicy: Retain` |
+| `lab-base` | 서울 | VPC·서브넷·IGW·게이트웨이 엔드포인트, ECR, SQS 작업 큐·DLQ(4-1장), S3 프런트, S3 로그(수명 주기), DynamoDB(lab, TTL), CloudFront, Route 53 `lab` 레코드, ACM 서울(`origin-lab`), CI용 OIDC 역할 | 남겨 둠. 데이터 자원 `DeletionPolicy: Retain` |
 | `lab-cluster` | 서울 | EKS, 관리형 노드그룹, 클러스터·노드 IAM, Pod Identity 역할(앱, LB Controller, external-dns, Loki, Grafana), (Karpenter용 SQS·EventBridge) | **테스트 때마다 만들고 지움** |
 
 ### 2-1. 누가 만드나 (최종 상태 기준)
@@ -125,7 +125,61 @@ app-bird-2를 가져올 때:
 - **메모리 측정(2026-12-03, x86, 개발 모드)**: 가장 무거운 계산 `primeCount` 0~10^14 하나에 약 **150MB**·45초, `primeList`(폭 10^7) 약 13MB·0.5초, 대기 중 약 10MB. 동시 실행 수에 비례한다(4개 611MB). 파드 실행 파일로 4개를 N=2로 넣으면 최대 316MB, 2개씩 차례로 88초. **파드 memory limit은 N × 150MB + 여유**로 잡는다(N=2 → 512Mi, CPU 2). N을 늘리지 말고 파드 수를 늘린다(HPA → Karpenter).
 - **설정**: 이미지 안 `/app/settings.json`은 `config/settings`로 만든 상용 기본값이다. lab에서는 주소와 테이블 이름(`prd.md` 5장)을 바꾼 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다(3단계). lab 테이블은 IAM 정책상 이름이 `app-bird-3-`로 시작해야 한다.
 - **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(당시 `backend/api`에 넣었던 스위치, 지금은 `pod/`로 옮김)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
-- 아직 안 한 것: worker를 별도 파드로 분리, 파드 여러 개일 때 작업 분산.
+- 아직 안 한 것: worker를 별도 파드로 분리(4-1의 SQS로 길이 열림).
+
+### 4-1. 작업 대기열: SQS (lab-D015)
+지금 `pod/`의 대기열은 작업을 받은 파드의 메모리에 있어 **작업이 그 파드에 고정**된다. 파드가 죽으면 다른 파드가 이어받지 못하고, 종료 때 대기열을 비우느라 오래 기다려야 한다. 이를 SQS 공유 대기열로 바꾼다(사용자 2026-12-03). 아직 설계 단계이며 코드·템플릿은 lab-Q26.
+
+```
+POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 ID 보내기 (실패하면 작업 삭제 후 오류)
+파드들(각자 long polling) → 한 메시지는 한 파드만 받음(숨김 시간)
+  → 상태를 조건부로 queued→running(성공한 파드만 계산) → 계산 중 숨김 시간 연장
+  → 결과를 DynamoDB에 저장 → 그 뒤에 메시지 삭제
+  죽으면 → 숨김 시간 뒤 다른 파드가 받음 → 2번 받아도 실패면 DLQ → 작업 실패 기록
+```
+
+**왜 SQS인가**(비교: Kafka, DynamoDB를 대기열로)
+| | SQS | DynamoDB를 대기열로 | Kafka |
+|---|---|---|---|
+| 본질 | 작업 대기열 | 데이터베이스 | 이벤트 기록 스트림 |
+| 한 작업을 한 파드에만, 죽으면 다시 | 기본 제공(숨김 시간) | 직접 구현(조건부 쓰기, 하트비트) | 파티션 단위 배정, 메시지별 재시도는 직접 |
+| 재시도 제한·실패 보관 | 기본 제공(DLQ) | 직접 구현 | 직접 구현 |
+| 대기 비용(lab) | 0원(요청당, 월 100만 건 무료) | 0원 | MSK 월 수십~수백 달러, 또는 클러스터 안 메모리 1~2GB |
+| 재현성 | CloudFormation 몇 줄 | — | 브로커 운영 |
+- Kafka는 "일어난 일을 여러 곳이 각자 읽는" 용도. 다룬다면 관측 단계의 로그·이벤트 흐름에서(9장 확장 자리).
+- KEDA로 대기열 길이에 따라 파드 수를 늘리는 실습, GPU·STT/TTS 작업자에도 같은 구조를 쓴다.
+
+**큐 설정(제안)**
+| 항목 | 값 | 이유 |
+|---|---|---|
+| 종류 | 일반(Standard) | 순서 불필요. 중복은 앱이 멱등하게 처리(아래 표) |
+| 이름 | `app-bird-3-jobs`, `app-bird-3-jobs-dlq` | IAM 이름 규칙(`app-bird-3-`) |
+| 위치 | `lab-base`(남겨 둠) | 무료이고 클러스터를 지워도 남은 작업을 잃지 않음 |
+| 숨김 시간 | 360초(최대 계산 300초 + 여유), 계산 중 연장 | 처리 중 다른 파드가 같은 작업을 받지 않게 |
+| 최대 받은 횟수 | 2 → DLQ | 파드를 죽이는 작업(메모리 초과)이 계속 돌지 않게 |
+| 보관 기간 | 본 큐 4일, DLQ 14일 | 확인할 시간 |
+| 받기 | long polling 20초 | 빈 요청 비용·지연 줄임 |
+| 암호화 | SSE-SQS(무료) | 기본 보호 |
+| 태그 | `Service=app-bird-3`, `Env=lab` | 비용 추적 |
+- 권한: 앱 Pod Identity 역할에 두 큐의 `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes`. 사용자 `lab`은 정책상 SQS를 만들 수 있다.
+
+**중복·유실 위험과 막는 방법**
+| # | 위험 | 결과 | 막는 방법 |
+|---|---|---|---|
+| 1 | DynamoDB 저장 뒤 SQS 보내기 실패 | 작업이 queued로 남음(유실) | 보내기 실패면 작업 삭제 후 오류(지금 코드와 같음). 그 사이 파드가 죽는 드문 경우는 오래된 queued 정리 |
+| 2 | 계산이 숨김 시간보다 김 | 다른 파드가 동시에 계산(중복) | 숨김 360초 + 계산 중 연장(`ChangeMessageVisibility`, 하트비트 역할) |
+| 3 | 결과 저장 전에 메시지 삭제(코드 실수) | 파드가 죽으면 유실 | 결과 저장 뒤에만 삭제. 테스트로 고정 |
+| 4 | 같은 메시지가 두 번 전달(최소 한 번 전달) | 중복 계산 | 조건부 상태 변경: queued→running에 성공한 파드만 계산, done이면 메시지만 삭제. 결과는 같은 자리에 덮어써 안전 |
+| 5 | 파드가 죽어 running인 채 다시 전달 | 이어받지 못함 | 받은 횟수(`ApproximateReceiveCount`) 2 이상이면 running이어도 다시 맡음 |
+| 6 | 계속 죽이는 작업 | 파드가 차례로 죽음 | 최대 2번 → DLQ. 마지막 시도 실패는 앱이, 크래시는 DLQ 처리에서 작업 실패 기록 |
+| 7 | DLQ 방치 | 사용자가 계속 대기 | DLQ 메시지는 작업 실패로 기록, DLQ 길이 경보(7단계) |
+| 8 | 보관 기간 만료 | 메시지 삭제 | 4일. 파드 0개 동안 쌓인 작업은 사용자 쪽에서 시간 초과 처리 |
+- FIFO 큐도 끝에서 끝까지 정확히 한 번은 아니다(지우기 직전에 죽으면 재전달). 그래서 일반 큐 + 멱등 처리.
+
+**바뀌는 것(lab-D014의 `pod/` 기준)**
+- 메모리 대기열(`pool.rs`)과 시간 추정 규칙(`stale.rs`)은 SQS 받기 반복문과 위 규칙으로 바꾼다. 동시 실행 제한 `POD_MAX_JOBS`는 그대로(한 번에 받는 메시지 수), `POD_MAX_QUEUE`는 필요 없어진다.
+- 종료: SIGTERM이면 새 메시지를 받지 않고, 실행 중인 계산만 끝낸다. 대기열은 SQS에 남아 다른 파드가 가져가므로 종료 대기는 최대 계산 시간(300초)이면 된다(유예 330초).
+- 개발·시험(`CALC_DEV=1`)은 SQS 없이 메모리 대기열로 돈다.
 
 ## 5. CI/CD
 ```
@@ -135,7 +189,7 @@ app-bird-2를 가져올 때:
 인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
 ```
 - 워크플로는 `.github/workflows/` 바로 아래에만 둘 수 있어(하위 폴더 불가) 서비스는 파일 이름 앞부분으로 나눈다(`.github/workflows/README.md`).
-- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. 자동/수동은 저장소 변수 `LAB_IMAGE_AUTO`로 고른다(`true`면 자동, 기본은 수동만, `infra/runbook.md` 0-3장). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
+- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. **기본 자동**(사용자 2026-12-03): 파드용 코드가 따로 있으므로(lab-D014) 코드가 바뀌면 이미지도 만든다. 끄기는 저장소 변수 `LAB_IMAGE_AUTO=false`, 수동 실행은 언제나 가능, CI 역할 시크릿이 없으면 건너뜀(`infra/runbook.md` 0-3장). 상용 `backend/`가 바뀌어도 `pod/`가 그 라이브러리를 쓰므로 빌드한다(실행 1회 약 10~15분, GitHub Actions 사용 시간). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
 - CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
 - 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.
 
