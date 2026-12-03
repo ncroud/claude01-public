@@ -11,7 +11,7 @@
 | lab-Q08 | 미결정 | `app-bird-3-*` 역할에 권한 경계를 강제하나 | 지금은 넓은 관리형 정책 붙이기만 거부. 사람이 늘면 경계 추가 | lab-Q03 | `infra/infrastructure.md` 8-2 |
 | lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q09 | 미결정 | 이 브랜치를 언제 `main`에 병합하나 | 파드용 코드를 `services/app-bird-2/pod/`로 옮겨(lab-D014) 상용 `backend/`는 `main`과 같다. 병합해도 상용 배포 워크플로는 돌지 않는다. 이미지 워크플로가 `main`에서만 실행되므로 CI 첫 실행 전에 병합해야 한다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
-| lab-Q10 | 미결정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 화면 빌드가 주소 설정으로 canonical·sitemap·robots.txt를 만든다. 화면·백엔드를 **같은 방법 하나로**: 설정 도구에 lab 덮어쓰기 파일을 두고, lab 빌드는 주소 `https://lab.nc2030.com`, robots.txt `Disallow: /` + noindex. 2단계 | lab-D005 | `infra/runbook.md` 4장 |
+| lab-Q10 | 확정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 사용자 2026-12-03: **app-bird-3에서 다른 값만 덮어쓰기(A 방식)**. `services/app-bird-3/config/lab-overrides.yaml` + `apply_overrides.py`, 화면은 `services/app-bird-3/frontend/build.sh`(robots 차단·noindex). app-bird-2 코드·설정 변경 없음 | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q04 | 확정 | 관리형 노드그룹 크기 | 사용자 2026-12-03: **c7g.large 2대**(arm64, 계산형). 앱 파드 CPU 요청 1.5/상한 2·메모리 512Mi가 1대에 1개. t4g(버스트형)는 계산이 크레딧을 소진해 제외. 관측 단계에서 메모리 큰 노드 추가 검토 | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
@@ -24,7 +24,7 @@
 | lab-Q16 | 확정 | 파드·ALB 헬스체크 경로 | `pod/`에 `GET /api/health` 추가(DB 호출 없음, 종료 중 503). 상용에는 없음(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q17 | 확정 | 파드 종료 때 처리 중 요청 보호 | `pod/`에서 SIGTERM 처리: 새 연결 닫기, 대기 작업 취소, 실행 중 계산은 최대 320초 기다림. 매니페스트 종료 유예 330초·preStop 10초(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q18 | 확정 | 계산 중 파드가 죽으면 작업이 running에 멈추는 문제 | `pod/`에서 작업 조회 때 기준 시간을 넘은 queued·running을 실패(`interrupted`)로 바꾼다. **lab-D015(SQS)로 대체 예정**: 다른 파드가 이어받음(lab-Q26)(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
-| lab-Q19 | 미결정 | 앱의 비용 보호(하루 상한, 1단계 일시 중지)가 파드에서 맞게 동작하나 | 계산 기준이 Lambda GB-초라 파드에서는 의미가 다름. lab 설정에서 끄거나 조정. 4단계 전 확인 | lab-D001 | `services/app-bird-2/infra/infrastructure.md` 6장 |
+| lab-Q19 | 부분확정 | 앱의 비용 보호(하루 상한, 1단계 일시 중지)가 파드에서 맞게 동작하나 | 자동 차단(`guard.stopStage`)은 lab에서 `off`(lab 덮어쓰기). 하루 계산 상한(`limits.dailyGbSeconds` 5000)은 그대로 둔다: 파드도 계산 시간 × 1GB로 세므로 하루 약 80분 계산에서 멈춘다. 실습에서 걸리면 그때 올린다. 4단계에서 확인 | lab-D001 | `services/app-bird-2/infra/infrastructure.md` 6장 |
 | lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
 | lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
 | lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |

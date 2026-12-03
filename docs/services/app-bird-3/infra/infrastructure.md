@@ -133,7 +133,17 @@ app-bird-2를 가져올 때:
   | 7단계 이후 | ArgoCD(약 1GB), Prometheus·Loki·Grafana(합쳐 수 GB)는 4GB 노드에 빠듯하다. 관측용 `m7g.large`(8GB) 1대를 더하거나 8단계 Karpenter가 고르게 한다 |
   - `t4g`(버스트형)는 쓰지 않는다: 계산이 CPU를 계속 쓰면 크레딧이 바닥나 기본 성능(20%대)으로 묶이거나, 무제한 모드면 추가 요금이 붙는다.
   - 파드 동시 수를 바꾸면 이 표를 같이 고친다(계산 하나 = 코어 1개, 최대 약 150MB).
-- **설정**: 이미지 안 `/app/settings.json`은 `config/settings`로 만든 상용 기본값이다. lab에서는 주소와 테이블 이름(`prd.md` 5장)을 바꾼 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다(3단계). lab 테이블은 IAM 정책상 이름이 `app-bird-3-`로 시작해야 한다.
+- **설정(lab 덮어쓰기, 사용자 2026-12-03)**: app-bird-2 설정을 복사하지 않고 **lab에서 다른 값만** `services/app-bird-3/config/lab-overrides.yaml`에 적는다. `services/app-bird-3/config/apply_overrides.py`가 설정 도구가 만든 `settings.json`(과 브라우저용 `config.json`)에 그 값만 덮어쓴다. 없는 경로나 형식이 다른 값이면 멈춘다(오타 방지). 화면과 백엔드가 같은 파일을 쓴다.
+  | 값 | 상용 | lab | 이유 |
+  |---|---|---|---|
+  | `service.origin` | `https://calc.nc2030.com` | `https://lab.nc2030.com` | 대표 주소·sitemap, 로그인 출처 확인 |
+  | `service.tableName` | `prod-app-bird-2-data` | `app-bird-3-data` | lab DynamoDB(IAM 이름 규칙) |
+  | `guard.stopStage` | `cloudfront` | `off` | 자동 차단이 Lambda 요청 수 기준이고 CloudFront 차단은 상용 배포용 |
+  | `seo.siteName` | `calc.nc2030.com 수학 도구` | `lab.nc2030.com 수학 도구(실습)` | 검색·공유 미리보기 이름 |
+  - 화면: `services/app-bird-3/frontend/build.sh`가 준비(설정 생성) → 덮어쓰기 → app-bird-2 `package.json` build의 나머지 단계 순서로 빌드한다(그대로 `npm run build`를 쓰면 처음에 설정을 다시 만들어 덮어쓴 값이 사라진다). 그 뒤 robots.txt `Disallow: /`, sitemap 제거, 상용 사이트 소유 확인 파일(google·naver) 제거, 모든 화면에 `noindex`. 상용 주소(URL 형태)가 남으면 멈춘다. 화면 위 로고 글자와 아래 저작권 줄의 `calc.nc2030.com`은 app-bird-2 코드(`App.tsx`)에 고정된 글자라 남는다.
+  - 백엔드(4단계): 이미지 안 `/app/settings.json`은 상용 기본값이다. 같은 덮어쓰기를 적용한 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다.
+  - 확인(2026-12-03, 로컬): lab 화면 빌드 성공(11초, npm ci 뒤), 주소 24곳 모두 lab, 화면 8개 noindex. 덮어쓰기 오류 검사(없는 키, 형식 다름) 동작.
+  - 덮어쓴 값은 설정 도구의 범위 검사를 거치지 않는다. 값이 허용 범위 밖이면 앱이 시작할 때 실패한다.
 - **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(당시 `backend/api`에 넣었던 스위치, 지금은 `pod/`로 옮김)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
 - 아직 안 한 것: worker를 별도 파드로 분리(4-1의 SQS로 길이 열림).
 

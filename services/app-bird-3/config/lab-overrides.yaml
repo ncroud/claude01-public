@@ -1,0 +1,13 @@
+# lab에서만 바꾸는 설정 값(docs/services/app-bird-3/infra/infrastructure.md 4장 "설정").
+# 나머지는 app-bird-2 설정(services/app-bird-2/config/settings)을 그대로 쓴다.
+# 형식: <settings.json values 안의 경로>: <값>   (값은 JSON처럼: 숫자, true/false, "문자열" 또는 따옴표 없는 문자열)
+# 없는 경로나 원래와 형식이 다른 값이면 apply_overrides.py가 멈춘다. 비밀 값은 적지 않는다.
+
+# 사이트 주소: 화면의 대표 주소·sitemap, 백엔드의 로그인 출처 확인
+service.origin: https://lab.nc2030.com
+# lab DynamoDB 테이블(IAM 정책상 app-bird-3-로 시작)
+service.tableName: app-bird-3-data
+# 비용 보호 자동 차단: Lambda 요청 수 기준이고 CloudFront 차단은 상용 배포용이라 lab에서는 끈다
+guard.stopStage: "off"
+# 검색 결과·공유 미리보기에 쓰는 사이트 이름(화면 위 로고 글자와 아래 저작권 줄은 app-bird-2 코드에 고정된 글자라 그대로)
+seo.siteName: lab.nc2030.com 수학 도구(실습)
