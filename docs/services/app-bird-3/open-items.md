@@ -1,0 +1,20 @@
+# app-bird-3 미결정 사항
+
+> 상태: **운영 문서** | 위치: `docs/services/app-bird-3/` | 결정되면 `decisions.md`로 옮긴다. 상태 라벨 뜻은 `common/decision-ledger.md` 0장.
+
+## A. 질문
+| ID | 상태 | 질문 | 현재 안 | 관련 결정 | 근거 문서 |
+|---|---|---|---|---|---|
+| lab-Q01 | 미결정 | 앱 지표(Prometheus `/metrics`)를 app-bird-2에 추가하나 | 7단계 전에 결정. 처음엔 로그 기반 집계 | lab-D009 | `infra/infrastructure.md` 6장 |
+| lab-Q02 | 미결정 | app-bird-2 코드 변경 시 lab 이미지도 같은 커밋에서 빌드하나 | lab은 수동 실행(workflow_dispatch)부터 | lab-D005 | `infra/infrastructure.md` 5장 |
+| lab-Q03 | 확인대기 | `calc-operators`에 EKS·ECR·EC2(VPC)·ELB·SQS·EventBridge 권한과 Route 53 `lab`·`origin-lab` 레코드를 추가하나, 별도 사용자·그룹을 만드나 | 별도 그룹 `lab-operators`(루트 작업) | lab-D006 | `infra/infrastructure.md` 8장 |
+| lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
+| lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
+| lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
+| lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
+
+## B. 확인할 사실
+- [ ] 서울 리전 단가(EKS, t4g, ALB, 공인 IPv4, CloudFront 한국 전송)
+- [ ] EKS 관리형 ArgoCD(EKS Capabilities)의 요금과 CloudFormation 지원 범위
+- [ ] GPU 인스턴스 할당량(신규 계정 기본 0 여부)
+- [ ] ElastiCache Serverless 최소 과금

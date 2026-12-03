@@ -1,0 +1,113 @@
+# app-bird-3 인프라 (infra)
+
+> 상태: **제안** | 위치: `docs/services/app-bird-3/infra/` | 요구·설정값·검증은 `prd.md`, 결정은 `decisions.md`, 절차는 `infra/runbook.md`. 금액은 서울 기준 근사치이며 도입 전 Pricing Calculator로 확인한다.
+
+## 1. 전체 구성
+```
+사용자 ── https://lab.nc2030.com
+            │
+[VPC 밖: AWS 관리 서비스]
+  Route 53   lab → CloudFront / origin-lab → ALB (external-dns가 재생성 때 갱신)
+  CloudFront (ACM us-east-1)
+    ├─ 기본    → S3 프런트 (OAC)
+    └─ /api/* → origin-lab.nc2030.com ─┐
+  ECR · DynamoDB(lab) · S3 로그          │
+  EKS 컨트롤 플레인 (AWS 관리 VPC)        │
+            │ ENI                       │
+[우리 VPC: 서울, 가용 영역 2개, public subnet, NAT 없음]
+  ALB (ACM 서울, 보안 그룹 = CloudFront 접두사 목록) ◄┘
+   └ 노드(EC2) ─ api 파드 · LB Controller · external-dns · ArgoCD · 관측 · (Karpenter)
+  Internet Gateway, S3·DynamoDB 게이트웨이 엔드포인트(무료)
+```
+- CloudFront·S3·ECR·DynamoDB·Route 53은 VPC 밖이다. ALB와 노드·파드는 우리 VPC 안이다.
+- EKS 컨트롤 플레인은 AWS가 관리하는 VPC에서 돌고, ENI로 우리 서브넷의 노드와 통신한다.
+- `origin-lab`은 사용자에게 보이지 않는 내부 이름이다. CloudFront 원본 설정을 한 번 만들고 바꾸지 않기 위해, 그리고 CloudFront → ALB 구간 HTTPS 인증서를 받기 위해 둔다.
+
+## 2. 스택 분리 (lab-D008)
+| 스택 | 리전 | 내용 | 수명 |
+|---|---|---|---|
+| `lab-cert` | us-east-1 | CloudFront용 ACM(`lab.nc2030.com`) | 남겨 둠 |
+| `lab-base` | 서울 | VPC·서브넷·IGW·게이트웨이 엔드포인트, ECR, S3 프런트, S3 로그(수명 주기), DynamoDB(lab, TTL), CloudFront, Route 53 `lab` 레코드, ACM 서울(`origin-lab`), CI용 OIDC 역할 | 남겨 둠. 데이터 자원 `DeletionPolicy: Retain` |
+| `lab-cluster` | 서울 | EKS, 관리형 노드그룹, 클러스터·노드 IAM, Pod Identity 역할(앱, LB Controller, external-dns, Loki, Grafana), (Karpenter용 SQS·EventBridge) | **테스트 때마다 만들고 지움** |
+
+CloudFormation 밖에서 생기는 자원:
+| 자원 | 만드는 주체 | 지울 때 |
+|---|---|---|
+| ALB | LB Controller(Ingress) | Ingress 삭제 → ALB 사라짐 확인 |
+| `origin-lab` 레코드 값 | external-dns | 레코드는 남겨도 됨(다음 생성 때 갱신) |
+| Karpenter 노드(EC2) | Karpenter(NodePool) | NodePool 삭제 → EC2 정리 확인 |
+| 이미지 | CI | ECR 수명 주기 규칙 |
+
+클러스터가 꺼져 있으면 화면(S3)은 뜨고 `/api`는 원본 연결 실패가 난다. 안내 방식은 lab-Q06.
+
+## 3. 클러스터 안 (lab-D009)
+```
+스크립트(손으로 1회): ArgoCD 설치 → Git 연결
+ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpenter
+```
+- CloudFormation은 AWS 자원만, 클러스터 안 자원은 ArgoCD가 맡는다. CloudFormation에는 Helm 설치 기능이 없고 ArgoCD는 클러스터가 생긴 뒤에만 설치할 수 있기 때문이다.
+- 순서가 필요한 곳은 ArgoCD sync wave로 정한다(예: Prometheus Operator CRD 먼저).
+- 파드가 쓰는 AWS 권한(Pod Identity 역할)은 `lab-cluster` 스택이 먼저 만든다.
+
+## 4. 앱 교체 (lab-D001)
+| 구분 | 항목 | 앱을 바꿀 때 |
+|---|---|---|
+| 플랫폼 | VPC, EKS, 노드, Karpenter, ArgoCD, LB Controller, 관측, CloudFront, 도메인 | 그대로 |
+| 앱 | 이미지, 포트, 헬스체크, ConfigMap, 프런트 S3 내용 | 앱 선언 파일만 교체 |
+| 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
+
+app-bird-2를 가져올 때:
+- 백엔드는 이미 이중 모드다(`services/app-bird-2/backend/api/src/main.rs`: Lambda 환경이 아니면 PORT에서 axum 서버). **Dockerfile만 추가**한다.
+- 설정 덮어쓰기: 주소와 테이블 이름(`prd.md` 5장).
+- 비동기 작업은 Lambda worker 대신 같은 프로세스 실행으로 시작한다. worker 파드 분리는 이후 단계.
+
+## 5. CI/CD
+```
+프런트 변경 → GitHub Actions(OIDC) → npm build(lab 설정) → S3 업로드 (index.html no-cache)
+백엔드 변경 → GitHub Actions(OIDC) → cargo test → docker build(arm64) → ECR push(태그=SHA)
+                                   → 매니페스트 이미지 태그 커밋 → ArgoCD가 끌어와 반영
+인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
+```
+- CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
+- 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.
+
+## 6. 관측
+| 층 | 보이는 것 | 수단 |
+|---|---|---|
+| CloudFront | 전체 트래픽(캐시 적중, 화면 요청 포함) | CloudWatch(us-east-1), 표준 로그(S3) |
+| ALB | 백엔드까지 온 `/api` | CloudWatch(서울), 액세스 로그(S3) |
+| 파드 | 앱 내부 처리 | Prometheus, Loki(저장소 S3) |
+- 캐시에서 끝난 요청과 화면 요청은 ALB·파드에 오지 않는다. 그래서 Grafana에 CloudWatch 데이터 소스를 붙여 세 층을 한 화면에서 본다.
+- 요청 추적: CloudFront가 원본에 보내는 `X-Amz-Cf-Id`를 앱 로그에 남긴다.
+- 로그는 S3에 쌓고 Athena로 조회한다. RDS·DynamoDB에 로그를 쌓지 않는다(lab-D007).
+- 비용: CloudFront 추가 지표는 배포당 월 약 $0.6, 실시간 로그는 쓰지 않는다.
+
+## 7. 비용
+**켜져 있을 때 (시간당)**
+| 항목 | 금액 |
+|---|---|
+| EKS 컨트롤 플레인 | $0.10 |
+| 노드 t4g.medium 2대(lab-Q04) | 약 $0.08~0.10 |
+| ALB | 약 $0.025 + LCU |
+| 공인 IPv4(개당 $0.005) | 약 $0.02 |
+| **합계** | **약 $0.23~0.25** (월 40시간 ≈ $10) |
+
+**꺼져 있을 때 (월)**: ECR 저장 약 $0.1, S3·CloudFront $0~0.5, DynamoDB 온디맨드 약 $0, VPC(NAT 없음) $0, Route 53 레코드 약 $0 → **약 $0.1~0.6**.
+
+**함정**: 지우고 나서 남는 ALB, Karpenter EC2, EIP. 삭제 순서(`infra/runbook.md` 2장)를 지킨다.
+
+## 8. 계정과 권한
+- 관리 계정(app-bird-2와 같음). `stock`(Lightsail)과 그 레코드는 건드리지 않는다.
+- 필요한 권한: CloudFormation, EKS, ECR, EC2(VPC·서브넷·보안 그룹), ELB, IAM(`*app-bird-3*`·`*lab*` 역할만), Route 53(`lab`, `origin-lab`, 인증서 검증 레코드만), S3·DynamoDB·CloudFront, (Karpenter) SQS·EventBridge. 사용자·그룹 구성은 lab-Q03.
+- CI는 OIDC 역할만 쓴다. 파드는 Pod Identity로 파드별 권한을 받는다.
+
+## 9. 확장 자리 (lab-D012)
+| 스택 | 붙는 방식 | AWS 쪽 | 클러스터 쪽 | 주의 |
+|---|---|---|---|---|
+| Karpenter | 앱·관측 노드를 필요할 때 생성(Spot) | 컨트롤러·노드 IAM, SQS, EventBridge, 서브넷 태그 | Helm, NodePool, EC2NodeClass | 관리형 노드그룹은 시스템용으로 작게 유지. 삭제 순서 |
+| GPU | Karpenter GPU NodePool, 쓸 때만 | – | NVIDIA device plugin, taint | 시간당 약 $1 이상, GPU 할당량 증설 요청 |
+| STT·TTS 관리형 | Transcribe·Polly 호출 | 파드 IAM | – | 사용량 과금 |
+| STT·TTS 직접 | 모델 서버를 GPU 파드로 | 모델 파일 S3(`lab-base`) | Deployment | 큰 이미지 |
+| Redis 캐시 | 클러스터 안 파드 | – | Helm | 지워져도 됨 |
+| Redis 보존 | ElastiCache Serverless | `lab-base`(VPC 안) | 접속 정보 | 최소 과금 |
+| RDS | Aurora Serverless v2(0으로 일시 정지) | `lab-base`(VPC 안) | Secret | 앱에 Postgres 저장소 구현 필요 |

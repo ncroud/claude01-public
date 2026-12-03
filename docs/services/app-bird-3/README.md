@@ -1,0 +1,41 @@
+# app-bird-3 (앱을 담는 EKS 실습 플랫폼)
+
+> 상태: **제안(설계)** | 위치: `docs/services/app-bird-3/` | 2026-12-03 대화로 정한 구성. 코드·스택은 아직 없다.
+
+- 서비스 코드: `lab` (결정 `lab-D`, 질문 `lab-Q`)
+- 계정: 관리 계정(app-bird-2와 같은 계정, 서울). 작업 전에 항상 확인(작업 원칙 13)
+- 주소: `lab.nc2030.com` (원본용 내부 이름 `origin-lab.nc2030.com`)
+
+## 한 줄 요약
+앱을 새로 만들지 않는다. **app-bird-2의 앱을 이미지로 담아 EKS에서 돌리는 그릇**이고, 앱은 바꿔 끼울 수 있다. 목적은 IaC(CloudFormation)·ECR·EKS·ArgoCD·관측·Karpenter 설치 흐름을 하나씩 익히는 것이다.
+
+## 두 원칙 (모든 단계에서 확인)
+1. **비용**: 단계마다 켜져 있을 때(시간당)와 꺼져 있을 때(월) 비용을 따로 적는다.
+2. **재현성**: 수동 설치 → 기록 → CloudFormation 템플릿화 → 삭제 → 재생성 → 같은 동작 확인. 데이터는 다시 만드는 스택에 두지 않는다.
+
+## 다음 할 일
+- 설계 검토 후 1단계(ECR, 이미지 빌드) 수동 설치. `checklist.md` 참조.
+
+## 이 서비스에 적용되는 공통 결정
+- D-001 서브도메인 분리, D-003 Lambda → 파드 전환 염두, D-007 Git 관리, D-012 도메인·인증서.
+- 공통 로드맵(`common/ideas/implementation-roadmap.md`)의 4단계(k3s)를 건너뛰고 7-a단계(EKS 필요할 때만 생성)로 바로 간다(lab-D002).
+- 서브도메인 규칙 `<서비스>-lab`의 예외로 `lab.nc2030.com`을 쓴다(lab-D003).
+
+## 문서 목록
+| 문서 | 영역 | 내용 |
+|---|---|---|
+| `decisions.md` | 전체 | 확정 결정(`lab-D001`~) |
+| `open-items.md` | 전체 | 미결정 질문(`lab-Q01`~) |
+| `decision-ledger.md` | 전체 | 번복 이력, 질문 출처 |
+| `checklist.md` | 전체 | 설치 단계 작업표 |
+| `prd.md` | 전체 | 목표, 요구사항, 설정값, 검증 |
+| `infra/infrastructure.md` | 인프라 | 구성도, 스택 분리, CI/CD, 관측, 확장, 비용, 권한 |
+| `infra/runbook.md` | 인프라 | 만들기·지우기 순서, 멱등 스크립트 규칙 |
+- 앱 코드는 app-bird-2 것을 그대로 쓰므로 `fe/`, `be/` 문서는 두지 않는다. 앱 쪽 문서는 `services/app-bird-2/prd.md`를 본다.
+
+## 문서 관계
+| 문서 | 역할 | 상태 | 근거로 삼는 문서 | 이 문서를 근거로 하는 문서 | 관련 결정 |
+|---|---|---|---|---|---|
+| `prd.md` | 전체 요구사항 | 제안 | 사용자 요구(2026-12-03 대화) | `infra/infrastructure.md`, `infra/runbook.md` | lab-D001~lab-D012 |
+| `infra/infrastructure.md` | 구성·비용·권한 | 제안 | `prd.md` | `infra/runbook.md`, `checklist.md` | lab-D004~lab-D012 |
+| `infra/runbook.md` | 절차 | 제안 | `infra/infrastructure.md` | `checklist.md` | lab-D010, lab-D011 |
