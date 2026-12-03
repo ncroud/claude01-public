@@ -12,7 +12,7 @@
 | lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q09 | 미결정 | 이 브랜치를 언제 `main`에 병합하나 | 파드용 코드를 `services/app-bird-2/pod/`로 옮겨(lab-D014) 상용 `backend/`는 `main`과 같다. 병합해도 상용 배포 워크플로는 돌지 않는다. 이미지 워크플로가 `main`에서만 실행되므로 CI 첫 실행 전에 병합해야 한다. 시점은 사용자가 정한다 | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q10 | 미결정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 화면 빌드가 주소 설정으로 canonical·sitemap·robots.txt를 만든다. 화면·백엔드를 **같은 방법 하나로**: 설정 도구에 lab 덮어쓰기 파일을 두고, lab 빌드는 주소 `https://lab.nc2030.com`, robots.txt `Disallow: /` + noindex. 2단계 | lab-D005 | `infra/runbook.md` 4장 |
-| lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
+| lab-Q04 | 확정 | 관리형 노드그룹 크기 | 사용자 2026-12-03: **c7g.large 2대**(arm64, 계산형). 앱 파드 CPU 요청 1.5/상한 2·메모리 512Mi가 1대에 1개. t4g(버스트형)는 계산이 크레딧을 소진해 제외. 관측 단계에서 메모리 큰 노드 추가 검토 | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
 | lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
@@ -28,13 +28,13 @@
 | lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
 | lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
 | lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |
-| lab-Q23 | 확정 | 파드 안 계산 동시 실행 제한 | `pod/`에서 동기 `POD_MAX_SYNC`(기본 1, 넘으면 즉시 503), 비동기 `POD_MAX_JOBS`(기본 1) + 대기 `POD_MAX_QUEUE`(기본 3, 넘으면 503). 계산 하나가 코어 1개·최대 약 150MB(측정)라 파드 CPU 요청 1.8/상한 2, 메모리 512Mi(lab-D014, 사용자 결정 2026-12-03: 1+1+대기 3) | lab-D001 | `infra/infrastructure.md` 4장 |
+| lab-Q23 | 확정 | 파드 안 계산 동시 실행 제한 | `pod/`에서 동기 `POD_MAX_SYNC`(기본 1, 넘으면 즉시 503), 비동기 `POD_MAX_JOBS`(기본 1) + 대기 `POD_MAX_QUEUE`(기본 3, 넘으면 503). 계산 하나가 코어 1개·최대 약 150MB(측정)라 파드 CPU 요청 1.5/상한 2, 메모리 512Mi, 노드 c7g.large에 1개(lab-D014, 사용자 결정 2026-12-03: 1+1+대기 3) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q24 | 이월 | 앱 지표(`/metrics`)와 대기 수 기준 증설 | 사용자 2026-12-03: **7단계에 한다**. `pod/`가 **별도 포트(9090, ALB·Ingress에 연결 안 함)**로 Prometheus 형식 지표를 내보낸다: `pod_jobs_running`, `pod_jobs_waiting`, `pod_jobs_slots`, `pod_jobs_rejected_total`, `pod_jobs_finished_total`(결과별). Prometheus가 파드마다 15~30초 간격으로 가져가고(PodMonitor), 총 대기 수는 `sum(pod_jobs_waiting)`. KEDA Prometheus 스케일러로 `(실행+대기) ÷ 자리 수` 기준 증설. 한계: 메모리 대기열이라 늘린 파드는 새 작업만 받음, 죽은 파드의 대기 작업은 합계에서 빠짐(근본 해결은 lab-Q26 SQS). 요청 수·지연은 ALB 지표, 로그는 JSON이라 Loki 바로 가능 | lab-D001 | `infra/infrastructure.md` 6장 |
 | lab-Q25 | 미결정 | 고정한 버전을 어떻게 올리나 | 기반 이미지·GitHub Action은 Dependabot(`services/app-bird-3/image`만, 월 1회 PR). BuildKit(워크플로 변수)과 apt 패키지 버전은 봇이 못 읽어 손으로 올린다 | lab-D010 | `infra/infrastructure.md` 4장 |
 | lab-Q26 | 이월 | SQS 대기열 구현(코드·템플릿) | 사용자 2026-12-03: 보류. 8단계(Karpenter·스팟·KEDA) 때 구현, 그 전까지는 `pod/` 메모리 대기열. `infra/infrastructure.md` 4-1장 설계대로 `pod/`의 메모리 대기열을 SQS로 바꾸고 `lab-base`에 큐·DLQ, 앱 역할에 권한. 손으로 만든 뒤 템플릿화(runbook 3장) | lab-D015 | `infra/infrastructure.md` 4-1장 |
 
 ## B. 확인할 사실
-- [ ] 서울 리전 단가(EKS, t4g, ALB, 공인 IPv4, CloudFront 한국 전송)
+- [ ] 서울 리전 단가(EKS, c7g.large, ALB, 공인 IPv4, CloudFront 한국 전송)
 - [ ] EKS 관리형 ArgoCD(EKS Capabilities)의 요금과 CloudFormation 지원 범위
 - [ ] GPU 인스턴스 할당량(신규 계정 기본 0 여부)
 - [ ] ElastiCache Serverless 최소 과금
