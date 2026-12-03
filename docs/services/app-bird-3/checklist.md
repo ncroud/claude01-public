@@ -6,8 +6,11 @@
 | 상태 | 작업 | 근거 |
 |---|---|---|
 | [x] | 설계 문서 작성 | 이 폴더 |
-| [~] | IAM 정책 초안(`lab-operators-policy`) | lab-Q03 |
-| [ ] | 루트로 정책·그룹·사용자 `lab` 적용, 확인 | `infra/runbook.md` 0-1장 |
+| [x] | IAM 정책·그룹·사용자 `lab` 적용(루트), 허용·거부 12개 확인 PASS (2026-12-03) | lab-D013, `infra/runbook.md` 0-1장 |
+| [x] | 비용 할당 태그 `Service` 활성화, 계정 전체 예산 (2026-12-03) | `infra/runbook.md` 0-2장 |
+| [ ] | 비용 이상 탐지 모니터 | `infra/runbook.md` 0-2장 |
+| [ ] | GitHub OIDC 공급자 존재 확인 | `infra/runbook.md` 0-1장 |
+| [ ] | app-bird-3 태그 예산(1단계 ECR 생성 다음 날) | `infra/runbook.md` 0-2장 |
 | [ ] | 서울 단가·할당량 확인 | `open-items.md` B장 |
 
 ## 1. 단계별 설치 (단계마다 수동 → 템플릿화 → 재생성 확인)

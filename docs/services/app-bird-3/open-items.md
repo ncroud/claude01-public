@@ -7,8 +7,8 @@
 |---|---|---|---|---|---|
 | lab-Q01 | 미결정 | 앱 지표(Prometheus `/metrics`)를 app-bird-2에 추가하나 | 7단계 전에 결정. 처음엔 로그 기반 집계 | lab-D009 | `infra/infrastructure.md` 6장 |
 | lab-Q02 | 미결정 | app-bird-2 코드 변경 시 lab 이미지도 같은 커밋에서 빌드하나 | lab은 수동 실행(workflow_dispatch)부터 | lab-D005 | `infra/infrastructure.md` 5장 |
-| lab-Q03 | 확인대기 | 사람 작업용 권한을 어떻게 두나 | **안 작성됨**: 별도 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`(`infra/infrastructure.md` 8-1). 사용자 검토 → 루트 적용 → 확인 후 결정으로 옮김 | lab-D006 | `infra/infrastructure.md` 8장 |
 | lab-Q08 | 미결정 | `app-bird-3-*` 역할에 권한 경계를 강제하나 | 지금은 넓은 관리형 정책 붙이기만 거부. 사람이 늘면 경계 추가 | lab-Q03 | `infra/infrastructure.md` 8-2 |
+| lab-Q03 | 확정 | 사람 작업용 권한을 어떻게 두나 | **lab-D013으로 확정**(2026-12-03): 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`. 허용·거부 12개 확인 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q04 | 미결정 | 관리형 노드그룹 크기 | t4g.medium 2대(arm64) | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |

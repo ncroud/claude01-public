@@ -11,10 +11,18 @@
 1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/infra/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
 2. IAM → 사용자 그룹 → `lab-operators` 생성 → 위 정책만 연결.
 3. IAM → 사용자 → `lab` 생성 → 그룹 `lab-operators`에 추가 → MFA 등록(권장). CLI용 접근 키가 필요하면 이때 만들고 값은 채팅·문서에 쓰지 않는다.
-4. 확인: `lab`으로 로그인해 `aws sts get-caller-identity`, `aws eks list-clusters`, `aws ecr describe-repositories`가 되는지. Lightsail 화면이 거부되는지.
+4. 확인: `lab`으로 CloudShell(서울)에서 허용 6개(EKS·ECR·VPC 조회, us-east-1 CloudFormation, 버킷 목록, IAM 읽기)는 성공, 거부 6개(us-west-2, Lightsail, 상용 calc DynamoDB 테이블, Lambda, IAM 사용자 생성)는 실패하는지. 2026-12-03 전부 통과.
 5. GitHub OIDC 공급자(`token.actions.githubusercontent.com`)가 이미 있는지 IAM → 자격 증명 공급자에서 확인. 없으면 루트가 만든다(CI 단계 전).
 
 되돌리기: 사용자 → 그룹 → 정책 순서로 삭제.
+
+## 0-2. 비용 안전망 (루트, 한 번)
+1. 비용 할당 태그: 사용자 정의 탭에서 `Service` 활성화(2026-12-03 완료). 필요하면 `Env`도 활성화해 prod·lab 비용을 나눈다. 예산 필터에 나타나기까지 최대 24시간, 활성화 이후 비용만 태그로 걸러진다.
+2. 계정 전체 예산 `account-total`: 범위 모든 AWS 서비스, 월별 고정(최근 월 평균 + 여유), 알림 실제 80%·100%, 예측 100%(2026-12-03 완료).
+3. 비용 이상 탐지: 모니터 유형 AWS 서비스, 개별 알림, $5 이상.
+4. app-bird-3 태그 예산 `app-bird-3`: 월 $15, 필터 `Service`=`app-bird-3`, 알림 실제 50%·80%·100%, 예측 100%. 태그 값이 필터에 나타나려면 태그가 붙은 자원의 비용이 먼저 집계돼야 하므로 1단계(ECR) 다음 날 만든다.
+- 태그 예산만으로는 모든 비용이 잡히지 않는다(노드그룹 EC2, LB Controller가 만든 ALB, 공인 IPv4). 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3`을 넣고, 빠진 비용은 계정 전체 예산이 잡는다.
+- Budgets는 알림만 하고 몇 시간 늦다. 삭제 후 남은 자원 확인은 2장 스크립트로 한다.
 
 ## 1. 만들기
 **처음 한 번 (남겨 두는 스택)**

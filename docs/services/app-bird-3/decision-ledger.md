@@ -14,7 +14,7 @@
 |---|---|---|
 | lab-Q01 | 앱 지표 엔드포인트 | 관측 설계 대화(2026-12-03). app-bird-2 코드에 Prometheus 엔드포인트가 없는 것으로 보임 |
 | lab-Q02 | 상용과 lab 이미지 빌드 연결 | CI/CD 도식 대화(2026-12-03) |
-| lab-Q03 | IAM 권한 추가 | `services/app-bird-2/infra/infrastructure.md` 5-1의 `calc-operators` 범위 확인 |
+| lab-Q03 | IAM 권한 추가 | `services/app-bird-2/infra/infrastructure.md` 5-1의 `calc-operators` 범위 확인. 2026-12-03 lab-D013으로 확정 |
 | lab-Q04 | 노드 크기·대수 | 비용 비교 대화(2026-12-03), 추정치 |
 | lab-Q05 | 인프라 변경의 CI 전환 | CI/CD 도식 대화(2026-12-03) |
 | lab-Q06 | 클러스터 꺼짐 안내 | 구성 흐름 대화(2026-12-03) |

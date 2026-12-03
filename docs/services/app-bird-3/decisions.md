@@ -17,8 +17,10 @@
 | lab-D010 | 모든 스크립트·스택 배포는 **멱등**(없으면 만들고, 같으면 넘어가고, 다르면 고침) | 2026-12-03 |
 | lab-D011 | 삭제는 **클러스터 안 자원 정리(Karpenter 노드, ALB) → 확인 → 스택 삭제** 순서 | 2026-12-03 |
 | lab-D012 | 확장(GPU, STT·TTS, Redis, RDS, Karpenter)은 **자리만 열어 두고** 필요할 때 단계로 추가한다. 앱 요구는 앱 선언 파일 `needs`로 적는다 | 2026-12-03 |
+| lab-D013 | 사람 작업용 권한은 **별도 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`**(`services/app-bird-3/infra/iam/lab-operators-policy.json`). 루트가 적용, 허용·거부 12개 항목 확인(`infra/runbook.md` 0-1장) | 2026-12-03 |
 
 ## 변경 이력
 | 날짜 | 내용 |
 |---|---|
 | 2026-12-03 | 처음 작성. VPC는 처음에 다시 만드는 스택이었으나 RDS·ElastiCache 자리를 위해 남겨 두는 스택으로 옮김(`decision-ledger.md` 2장 #1) |
+| 2026-12-03 | lab-Q03을 lab-D013으로 확정(정책 적용·확인 완료) |
