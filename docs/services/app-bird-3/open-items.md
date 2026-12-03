@@ -31,7 +31,7 @@
 | lab-Q23 | 확정 | 파드 안 계산 동시 실행 제한 | `pod/`에서 동시 `POD_MAX_JOBS`(기본 2)개, 대기 `POD_MAX_QUEUE`(기본 8)개, 넘으면 503. 계산 하나 최대 약 150MB(측정)라 memory limit은 N×150MB+여유(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q24 | 이월 | 앱 지표(`/metrics`) | 요청 수·지연·실행 중 계산 수를 Prometheus 형식으로 내보낸다. 로그는 이미 JSON이라 Loki는 바로 된다. 7단계 전 | lab-D001 | `infra/infrastructure.md` 6장 |
 | lab-Q25 | 미결정 | 고정한 버전을 어떻게 올리나 | 기반 이미지·GitHub Action은 Dependabot(`services/app-bird-3/image`만, 월 1회 PR). BuildKit(워크플로 변수)과 apt 패키지 버전은 봇이 못 읽어 손으로 올린다 | lab-D010 | `infra/infrastructure.md` 4장 |
-| lab-Q26 | 미결정 | SQS 대기열 구현(코드·템플릿) | `infra/infrastructure.md` 4-1장 설계대로 `pod/`의 메모리 대기열을 SQS로 바꾸고 `lab-base`에 큐·DLQ, 앱 역할에 권한. 손으로 만든 뒤 템플릿화(runbook 3장). 3단계 전후 | lab-D015 | `infra/infrastructure.md` 4-1장 |
+| lab-Q26 | 이월 | SQS 대기열 구현(코드·템플릿) | 사용자 2026-12-03: 보류. 8단계(Karpenter·스팟·KEDA) 때 구현, 그 전까지는 `pod/` 메모리 대기열. `infra/infrastructure.md` 4-1장 설계대로 `pod/`의 메모리 대기열을 SQS로 바꾸고 `lab-base`에 큐·DLQ, 앱 역할에 권한. 손으로 만든 뒤 템플릿화(runbook 3장) | lab-D015 | `infra/infrastructure.md` 4-1장 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, t4g, ALB, 공인 IPv4, CloudFront 한국 전송)
