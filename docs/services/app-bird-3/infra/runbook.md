@@ -134,6 +134,12 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - `/api/health`: 5단계 전에는 502 또는 504가 정상이다.
 - 상용 `calc.nc2030.com`이 그대로 열리는지 확인한다.
 
+**7) 화면 CI (`.github/workflows/app-bird-3-frontend.yml`)**
+1. CI 역할 `app-bird-3-ci` → 권한 → 인라인 정책 `app-bird-3-ci-ecr` 편집 → `services/app-bird-3/infra/iam/ci-role-policy.json` 전체로 바꿈(`<ACCOUNT_ID>` 바꿈). 추가된 것: 프런트 버킷 목록 보기, 파일 올리기만. 지우기와 CloudFront 권한은 없다.
+2. 기본 자동: `main`에서 화면 코드·설정(app-bird-2 frontend, wasm, config, app-bird-3 frontend·config)이 바뀌면 배포. 끄기: 저장소 변수 `LAB_FRONTEND_AUTO=false`. 수동 실행: Actions → app-bird-3-frontend → Run workflow.
+3. 올리는 방식: `assets/`(1년 캐시) 먼저, 화면 HTML·`config.json`·`robots.txt`는 `no-cache`로 나중. 그래서 CloudFront 무효화가 필요 없다. 지난 `assets/`는 지우지 않는다(열린 화면 보호, 크기가 작음).
+4. 확인(워크플로가 함): 화면 HTML, `noindex`, `config.json`, `robots.txt`의 `Disallow: /`.
+
 **비용**: 사용하지 않을 때는 거의 0이다. S3에 몇 MB가 저장되고, CloudFront는 요청 수에 따라 과금되며, Route 53 호스팅 영역은 상용과 함께 쓴다(추가 비용 없음).
 
 ## 5. 확인 필요

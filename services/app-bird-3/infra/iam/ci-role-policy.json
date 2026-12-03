@@ -21,6 +21,18 @@
         "ecr:DescribeImages"
       ],
       "Resource": "arn:aws:ecr:ap-northeast-2:<ACCOUNT_ID>:repository/app-bird-3/*"
+    },
+    {
+      "Sid": "LabFrontendList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<FRONTEND_BUCKET>"
+    },
+    {
+      "Sid": "LabFrontendUpload",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::<FRONTEND_BUCKET>/*"
     }
   ]
 }

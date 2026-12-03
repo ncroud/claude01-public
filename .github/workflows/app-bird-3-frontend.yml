@@ -1,0 +1,91 @@
+# app-bird-3: lab 화면 빌드 → S3 (docs/services/app-bird-3/infra/runbook.md 4-2장)
+# 앱은 app-bird-2 화면 코드. lab 설정으로 덮어써서 빌드하고 검색엔진 색인을 막는다(services/app-bird-3/frontend/build.sh).
+# 상용 화면 배포(app-bird-2-frontend.yml)와 따로 돈다. 상용 버킷·배포는 건드리지 않는다.
+# 올리는 순서: assets/(이름에 해시, 1년 캐시) 먼저 → 화면 HTML·config.json·robots.txt(no-cache) 나중.
+#   no-cache라 CloudFront 무효화가 필요 없다(CI 역할에 CloudFront 권한을 주지 않음). 지난 assets/는 지우지 않는다(열린 화면 보호).
+# 기본 자동: main에서 화면 코드·설정이 바뀌면 배포. 끄기: 저장소 변수 LAB_FRONTEND_AUTO=false. 수동 실행은 언제나 가능.
+# CI 역할 시크릿 LAB_CI_ROLE_ARN이 없으면 건너뛴다.
+name: app-bird-3-frontend
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/app-bird-2/frontend/**
+      - services/app-bird-2/backend/prime-core/**
+      - services/app-bird-2/backend/wasm/**
+      - services/app-bird-2/config/**
+      - services/app-bird-3/frontend/**
+      - services/app-bird-3/config/**
+      - .github/workflows/app-bird-3-frontend.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-bird-3-frontend
+  cancel-in-progress: false
+jobs:
+  ready:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.LAB_FRONTEND_AUTO != 'false')
+    runs-on: ubuntu-24.04
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - id: c
+        env:
+          ROLE: ${{ secrets.LAB_CI_ROLE_ARN }}
+        run: |
+          if [ -n "$ROLE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::notice::LAB_CI_ROLE_ARN 시크릿이 없어 화면 배포를 건너뜀"; fi
+  deploy:
+    needs: ready
+    if: needs.ready.outputs.ok == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+      # 버킷 이름은 비밀이 아니다. 템플릿으로 다시 만들면 여기도 바꾼다(runbook 6장)
+      BUCKET: <FRONTEND_BUCKET>
+      SITE: https://lab.nc2030.com
+      FE: services/app-bird-2/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: services/app-bird-2/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: services/app-bird-2/frontend/package-lock.json
+      - name: 고정한 Rust 설치(rust-toolchain.toml)
+        working-directory: services/app-bird-2/backend
+        run: rustup toolchain install && rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: services/app-bird-2/backend -> target
+          shared-key: lab-frontend-${{ hashFiles('services/app-bird-2/backend/Cargo.toml') }}
+      - name: npm ci
+        working-directory: ${{ env.FE }}
+        run: npm ci
+      - name: lab 설정으로 빌드(색인 차단 포함)
+        run: GITHUB_SHA=${{ github.sha }} services/app-bird-3/frontend/build.sh
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.LAB_CI_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: S3에 올리기(assets 먼저, 화면 파일 나중)
+        working-directory: ${{ env.FE }}/dist
+        run: |
+          long="public, max-age=31536000, immutable"
+          # WASM은 형식을 직접 지정한다(aws CLI의 자동 판별에 맡기지 않음, 틀리면 브라우저가 WASM을 못 씀)
+          aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors --exclude "*.wasm" --cache-control "$long"
+          aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors --exclude "*" --include "*.wasm" --cache-control "$long" --content-type application/wasm
+          aws s3 sync . "s3://$BUCKET" --only-show-errors --exclude "assets/*" --cache-control "no-cache"
+      - name: 확인(화면, 설정, 색인 차단)
+        run: |
+          sleep 5
+          html=$(curl -fsS "$SITE/")
+          grep -q 'id="root"' <<<"$html" || { echo "::error::화면 HTML이 아님"; exit 1; }
+          grep -q 'noindex' <<<"$html" || { echo "::error::noindex 없음"; exit 1; }
+          curl -fsS "$SITE/config.json" | grep -q '"menu"' || { echo "::error::config.json 확인 실패"; exit 1; }
+          curl -fsS "$SITE/robots.txt" | grep -q 'Disallow: /' || { echo "::error::robots.txt 확인 실패"; exit 1; }
+          echo "::notice::lab 화면 배포 확인 통과 (${GITHUB_SHA::7})"

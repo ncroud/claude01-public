@@ -6,7 +6,7 @@
 |---|---|
 | `lab-operators-policy.json` | 그룹 `lab-operators`에 붙이는 고객 관리형 정책 `lab-operators-policy` |
 | `ci-role-trust.json` | CI 역할 `app-bird-3-ci`의 신뢰 정책(GitHub OIDC, `claude01`의 `main`만) |
-| `ci-role-policy.json` | CI 역할 인라인 정책: ECR 로그인, `app-bird-3/*` 저장소 push만 |
+| `ci-role-policy.json` | CI 역할 인라인 정책: ECR 로그인, `app-bird-3/*` 저장소 push, 프런트 버킷 목록 보기·올리기만 |
 
 `<ACCOUNT_ID>`는 붙여 넣을 때 계정 ID로 바꾼다(저장소에는 적지 않는다).
 
