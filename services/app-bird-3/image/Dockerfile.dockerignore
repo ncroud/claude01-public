@@ -1,0 +1,6 @@
+# 이미지 빌드에 필요한 것: backend/, config/, service.yaml
+*
+!backend/
+!config/
+!service.yaml
+backend/target/

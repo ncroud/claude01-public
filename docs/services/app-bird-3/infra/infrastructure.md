@@ -96,7 +96,7 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
 
 app-bird-2를 가져올 때:
-- **이미지**: `services/app-bird-2/Dockerfile`. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
+- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
   ```
   cd services/app-bird-2
   docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .
@@ -126,7 +126,7 @@ app-bird-2를 가져올 때:
 인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
 ```
 - 워크플로는 `.github/workflows/` 바로 아래에만 둘 수 있어(하위 폴더 불가) 서비스는 파일 이름 앞부분으로 나눈다(`.github/workflows/README.md`).
-- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. 자동/수동은 저장소 변수 `LAB_IMAGE_AUTO`로 고른다(`true`면 자동, 기본은 수동만, `infra/runbook.md` 0-3장). 자동이면 `main`에서 앱 코드(백엔드·설정·Dockerfile)가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
+- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. 자동/수동은 저장소 변수 `LAB_IMAGE_AUTO`로 고른다(`true`면 자동, 기본은 수동만, `infra/runbook.md` 0-3장). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
 - CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
 - 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.
 

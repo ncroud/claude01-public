@@ -15,8 +15,7 @@ on:
       - '!services/app-bird-2/backend/wasm/**'
       - services/app-bird-2/config/**
       - services/app-bird-2/service.yaml
-      - services/app-bird-2/Dockerfile
-      - services/app-bird-2/.dockerignore
+      - services/app-bird-3/image/**
       - .github/workflows/app-bird-3-image.yml
   workflow_dispatch:
 permissions:
@@ -35,6 +34,9 @@ jobs:
       AWS_REGION: ap-northeast-2
       ECR_REPO: app-bird-3/api
       PLATFORM: linux/arm64
+      # 포장 방법(app-bird-3)과 앱 소스를 나눈다. 앱을 바꾸면 APP_DIR과 위 paths만 바꾼다
+      DOCKERFILE: services/app-bird-3/image/Dockerfile
+      APP_DIR: services/app-bird-2
       # BuildKit 버전 고정(태그 + 다이제스트). buildx 기본값은 떠 있는 buildx-stable-1
       BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
     steps:
@@ -63,12 +65,11 @@ jobs:
         run: aws ecr get-login-password | docker login --username AWS --password-stdin "${{ steps.meta.outputs.registry }}"
       - name: 빌드·push (교차 컴파일, QEMU 없음)
         if: steps.meta.outputs.exists == 'false'
-        working-directory: services/app-bird-2
         run: |
           docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --name lab >/dev/null
           docker buildx build --platform "$PLATFORM" --provenance=false \
             --build-arg COMMIT="${{ steps.meta.outputs.tag }}" \
-            -t "${{ steps.meta.outputs.image }}" --push .
+            -f "$DOCKERFILE" -t "${{ steps.meta.outputs.image }}" --push "$APP_DIR"
       - name: 결과
         run: |
           aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="${{ steps.meta.outputs.tag }}" \
