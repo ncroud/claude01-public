@@ -101,6 +101,18 @@ app-bird-2를 가져올 때:
   cd services/app-bird-2
   docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .
   ```
+- **버전 고정**: 같은 커밋이면 언제 빌드해도 같은 이미지가 나오게 한다(재현성 원칙).
+  | 대상 | 고정 방법 |
+  |---|---|
+  | 빌드 기반 이미지 | `rust:1.97.0-bookworm@sha256:8fa55b2f…` (태그 + 다이제스트) |
+  | 실행 기반 이미지 | `gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79…` |
+  | 교차 컴파일러(apt) | `gcc-…-linux-gnu=4:12.2.0-3`, `libc6-dev-…-cross=2.36-8cross1` |
+  | Rust 버전 | `services/app-bird-2/backend/rust-toolchain.toml` (1.97.0) |
+  | 크레이트 | `Cargo.lock` + `--locked` |
+  | CI BuildKit | `moby/buildkit:v0.35.1@sha256:baf6138e…` |
+  | CI 액션 | 커밋 SHA로 고정(기존 app-bird-2 워크플로와 같은 방식) |
+  - 태그만 쓰면 같은 태그에 새 이미지가 올라올 수 있어 다이제스트를 함께 적는다. 올릴 때는 새 다이제스트로 바꾸고 다시 빌드·시험한다.
+  - 확인(2026-12-03): 고정한 Dockerfile로 arm64·amd64 빌드 성공, amd64 실행 확인. arm64 컴퓨터에서 amd64를 만드는 경로(`gcc-x86-64-linux-gnu`)는 시험하지 못했다.
 - **작업 넘기기 스위치**: 환경 변수 `CALC_DISPATCH`. `lambda`(기본, worker Lambda 호출) / `local`(DynamoDB를 쓰면서 같은 프로세스에서 계산). 이미지는 `local`이 기본값이다. 계산은 요청 처리 스레드가 아니라 blocking 풀에서 돈다. 상용 Lambda는 기본값 `lambda` 그대로라 동작이 바뀌지 않는다.
 - **설정**: 이미지 안 `/app/settings.json`은 `config/settings`로 만든 상용 기본값이다. lab에서는 주소와 테이블 이름(`prd.md` 5장)을 바꾼 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다(3단계). lab 테이블은 IAM 정책상 이름이 `app-bird-3-`로 시작해야 한다.
 - **확인(2026-12-03, 이 세션)**: arm64·amd64 이미지 빌드 성공. amd64 이미지를 DynamoDB Local과 함께 일반 모드(`dev: false`, `local_dispatch: true`)로 실행해 동기 계산, 비동기 작업 생성·완료·결과 저장(DynamoDB)을 확인했다. 가장 넓은 목록 작업(폭 10^7, 0.34초) 중에도 다른 요청은 26~39ms로 응답했다. arm64 이미지 실행은 이 세션에서 하지 못했다(실제 노드에서 확인).
@@ -113,6 +125,7 @@ app-bird-2를 가져올 때:
                                    → 매니페스트 이미지 태그 커밋 → ArgoCD가 끌어와 반영
 인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
 ```
+- 워크플로는 `.github/workflows/` 바로 아래에만 둘 수 있어(하위 폴더 불가) 서비스는 파일 이름 앞부분으로 나눈다(`.github/workflows/README.md`).
 - 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. `main`에서 앱 코드(백엔드·설정·Dockerfile)가 바뀌거나 수동 실행하면 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
 - CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
 - 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.

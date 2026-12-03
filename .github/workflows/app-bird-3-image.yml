@@ -31,6 +31,8 @@ jobs:
       AWS_REGION: ap-northeast-2
       ECR_REPO: app-bird-3/api
       PLATFORM: linux/arm64
+      # BuildKit 버전 고정(태그 + 다이제스트). buildx 기본값은 떠 있는 buildx-stable-1
+      BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
@@ -59,7 +61,7 @@ jobs:
         if: steps.meta.outputs.exists == 'false'
         working-directory: services/app-bird-2
         run: |
-          docker buildx create --use --driver docker-container --name lab >/dev/null
+          docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --name lab >/dev/null
           docker buildx build --platform "$PLATFORM" --provenance=false \
             --build-arg COMMIT="${{ steps.meta.outputs.tag }}" \
             -t "${{ steps.meta.outputs.image }}" --push .
