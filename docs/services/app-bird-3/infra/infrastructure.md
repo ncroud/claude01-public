@@ -96,7 +96,7 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
 
 app-bird-2를 가져올 때:
-- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), 약 15MB. OCI 라벨로 출처와 커밋(`org.opencontainers.image.revision`)을 남긴다. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
+- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), **14.98MB**(ECR, 첫 CI 빌드 2026-12-03). OCI 라벨로 출처와 커밋(`org.opencontainers.image.revision`)을 남긴다. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
   ```
   cd services/app-bird-2
   docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .
@@ -199,7 +199,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
 ```
 - 워크플로는 `.github/workflows/` 바로 아래에만 둘 수 있어(하위 폴더 불가) 서비스는 파일 이름 앞부분으로 나눈다(`.github/workflows/README.md`).
-- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. **기본 자동**(사용자 2026-12-03): 파드용 코드가 따로 있으므로(lab-D014) 코드가 바뀌면 이미지도 만든다. 끄기는 저장소 변수 `LAB_IMAGE_AUTO=false`, 수동 실행은 언제나 가능, CI 역할 시크릿이 없으면 건너뜀(`infra/runbook.md` 0-3장). 상용 `backend/`가 바뀌어도 `pod/`가 그 라이브러리를 쓰므로 빌드한다(실행 1회 약 10~15분, GitHub Actions 사용 시간). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). 빌드 캐시는 아직 없다(실행마다 처음부터, 약 10~15분 예상).
+- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. **기본 자동**(사용자 2026-12-03): 파드용 코드가 따로 있으므로(lab-D014) 코드가 바뀌면 이미지도 만든다. 끄기는 저장소 변수 `LAB_IMAGE_AUTO=false`, 수동 실행은 언제나 가능, CI 역할 시크릿이 없으면 건너뜀(`infra/runbook.md` 0-3장). 상용 `backend/`가 바뀌어도 `pod/`가 그 라이브러리를 쓰므로 빌드한다(실행 1회 약 10~15분, GitHub Actions 사용 시간). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). **빌드 캐시**(lab-Q13): Dockerfile을 plan → deps → build 단계로 나눠 의존 크레이트 층을 따로 두고(cargo-chef와 같은 방식), BuildKit 캐시를 `actions/cache`(키 = `Cargo.lock`·`Cargo.toml`·toolchain·Dockerfile 해시)에 저장한다. 의존성이 같으면 deps 층을 캐시에서 쓰고 우리 크레이트만 빌드한다. 로컬 측정(x86, 교차 컴파일 없음): deps 158초, 앱 26초. 첫 CI 실행은 캐시 없이 약 6분.
 - CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
 - 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.
 

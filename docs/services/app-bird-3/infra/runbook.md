@@ -30,7 +30,7 @@
 3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/infra/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
 4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
 5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **기본은 자동**: `main`에서 앱 코드(`services/app-bird-2/pod/`, 그것이 쓰는 `backend/`, 설정, `services/app-bird-3/image/`)가 바뀌면 빌드한다. 수동 실행(Actions → app-bird-3-image → Run workflow)도 된다. 자동을 끄려면 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO=false`. 4번 시크릿이 없으면 빌드를 건너뛰고 알림만 남긴다.
-6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, arm64).
+6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, 첫 빌드 14.98MB, arm64). 실행 요약에 캐시 적중 여부가 나온다.
 7. ECR 수명 주기(한 번): `services/app-bird-3/infra/ecr/README.md` — 최근 30개만 유지(lab-Q12).
 
 ## 1. 만들기

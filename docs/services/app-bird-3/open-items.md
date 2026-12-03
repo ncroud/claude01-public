@@ -18,7 +18,7 @@
 | lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
 | lab-Q11 | 확인대기 | `main` 브랜치 보호가 켜져 있나(CI가 매니페스트 태그를 `main`에 직접 커밋할 수 있나) | 켜져 있으면 CI가 태그 변경 PR을 만들거나 CI만 예외 허용. 꺼져 있으면 직접 커밋(`GITHUB_TOKEN` 커밋은 워크플로를 다시 실행하지 않음) | lab-Q02 | `infra/infrastructure.md` 5장 |
 | lab-Q12 | 확정 | ECR 수명 주기 규칙 | 사용자 2026-12-03: **최근 30개 유지**, 넘으면 오래된 것부터 만료. 정책 파일 `services/app-bird-3/infra/ecr/lifecycle-policy.json`, 지금은 콘솔로 적용하고 템플릿화 때 `lab-base`에 넣음 | lab-D010 | `infra/infrastructure.md` 2-1장 |
-| lab-Q13 | 이월 | 이미지 CI 빌드 캐시 | 기본이 수동 실행이라 당장 없음(실행마다 약 10~15분 예상). 자동으로 바꿀 때 추가 | lab-Q02 | `infra/infrastructure.md` 5장 |
+| lab-Q13 | 확정 | 이미지 CI 빌드 캐시 | 사용자 2026-12-03: **의존성 층 분리 + 캐시 저장**. Dockerfile plan/deps/build 단계, `actions/cache`에 BuildKit 로컬 캐시(키 = 의존성 파일 해시). 의존성이 바뀔 때만 다시 만든다. CI에서 캐시 적중 시간은 아직 확인 전(다음 실행) | lab-Q02 | `infra/infrastructure.md` 5장 |
 | lab-Q14 | 미결정 | lab CloudFront가 사용자 IP 헤더(`CloudFront-Viewer-Address`)를 원본에 넘기나 | 상용 calc와 같은 사용자 정의 원본 요청 정책을 `/api/*`에 적용. 빠뜨리면 모든 사용자가 같은 IP로 세져 한도에 걸림. 2단계 | lab-D004 | `services/app-bird-2/infra/infrastructure.md` 2장 |
 | lab-Q15 | 미결정 | 사용자 `lab`이 상용 calc CloudFront를 실수로 바꾸지 않게 하나 | IAM으로 막지 못함(`infra/infrastructure.md` 8-2). 2단계에서 배포 ID·태그를 확인하는 절차를 런북에 넣고, 가능하면 태그 조건 거부를 시험 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q16 | 확정 | 파드·ALB 헬스체크 경로 | `pod/`에 `GET /api/health` 추가(DB 호출 없음, 종료 중 503). 상용에는 없음(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |

@@ -74,6 +74,17 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
+      # 빌드 캐시: 의존 크레이트 층(Dockerfile deps 단계)을 다음 실행에서 다시 쓴다(lab-Q13).
+      # 키는 의존성 파일 해시. 같으면 복원만 하고(저장 안 함), 바뀌면 새로 만들어 끝날 때 저장한다.
+      - name: 빌드 캐시 복원
+        id: cache
+        if: steps.meta.outputs.exists == 'false'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/buildcache
+          key: app-bird-3-image-${{ env.PLATFORM }}-${{ hashFiles('services/app-bird-2/backend/Cargo.lock', 'services/app-bird-2/pod/Cargo.lock', 'services/app-bird-2/backend/**/Cargo.toml', 'services/app-bird-2/pod/Cargo.toml', 'services/app-bird-2/*/rust-toolchain.toml', 'services/app-bird-3/image/Dockerfile') }}
+          restore-keys: |
+            app-bird-3-image-${{ env.PLATFORM }}-
       - name: ECR 로그인
         if: steps.meta.outputs.exists == 'false'
         run: aws ecr get-login-password | docker login --username AWS --password-stdin "${{ steps.meta.outputs.registry }}"
@@ -81,9 +92,17 @@ jobs:
         if: steps.meta.outputs.exists == 'false'
         run: |
           docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --name lab >/dev/null
+          cache_to=()
+          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then
+            cache_to=(--cache-to "type=local,dest=/tmp/buildcache-new,mode=max")
+          fi
           docker buildx build --platform "$PLATFORM" --provenance=false \
             --build-arg COMMIT="${{ steps.meta.outputs.tag }}" \
+            --cache-from type=local,src=/tmp/buildcache "${cache_to[@]}" \
             -f "$DOCKERFILE" -t "${{ steps.meta.outputs.image }}" --push "$APP_DIR"
+          # 새 캐시로 교체(옛 층이 쌓이지 않게). actions/cache가 작업 끝에 /tmp/buildcache를 저장한다
+          if [ -d /tmp/buildcache-new ]; then rm -rf /tmp/buildcache && mv /tmp/buildcache-new /tmp/buildcache; fi
+          echo "캐시: ${{ steps.cache.outputs.cache-hit == 'true' && '적중(의존성 층 재사용)' || '새로 만듦(다음 실행부터 빨라짐)' }}" >> "$GITHUB_STEP_SUMMARY"
       - name: 결과
         run: |
           aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="${{ steps.meta.outputs.tag }}" \

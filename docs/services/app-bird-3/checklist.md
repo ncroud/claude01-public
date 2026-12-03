@@ -16,7 +16,7 @@
 ## 1. 단계별 설치 (단계마다 수동 → 템플릿화 → 재생성 확인)
 | 상태 | 단계 | 런북 |
 |---|---|---|
-| [~] | 1. Dockerfile·파드용 실행 파일 `services/app-bird-2/pod`(완료, lab-D014), ECR 저장소 `app-bird-3/api`(손으로, 태그 변경 불가, 완료), CI 역할·시크릿·자동/수동 변수(`infra/runbook.md` 0-3장), 이미지 워크플로 첫 실행 | `infra/runbook.md` 4장 |
+| [x] | 1. Dockerfile·파드용 실행 파일 `services/app-bird-2/pod`(lab-D014), ECR 저장소 `app-bird-3/api`(손으로, 태그 변경 불가, 수명 주기 30개), CI 역할 `app-bird-3-ci`·시크릿(`infra/runbook.md` 0-3장), 이미지 워크플로 첫 실행 성공(2026-12-03, 수동 실행, 약 6분, 14.98MB, 태그 `b3b5e2e`). 자동 빌드는 사용자가 꺼 둠(`LAB_IMAGE_AUTO=false`) | `infra/runbook.md` 4장 |
 | [ ] | 2. 화면: S3, CloudFront, ACM us-east-1, `lab`, 화면 CI | `infra/runbook.md` 4장 |
 | [ ] | 3. VPC + EKS + 노드그룹 | `infra/runbook.md` 4장 |
 | [ ] | 4. 매니페스트 수동 적용 | `infra/runbook.md` 4장 |
