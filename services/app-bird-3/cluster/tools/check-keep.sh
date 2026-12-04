@@ -47,7 +47,7 @@ dist=$(aws cloudfront list-distributions --query "DistributionList.Items[?Aliase
 if [[ $dist =~ ^E[A-Z0-9]+$ ]]; then
   ok "CloudFront $DOMAIN"
   want=$(aws ssm get-parameter --region $R --name /$NAME/origin-verify --with-decryption --query Parameter.Value --output text 2>/dev/null)
-  got=$(aws cloudfront get-distribution-config --id "$dist" --query "DistributionConfig.Origins.Items[?DomainName=='$ORIGIN'].CustomHeaders.Items[?HeaderName=='X-Origin-Verify'].HeaderValue | [0][0]" --output text 2>/dev/null)
+  got=$(aws cloudfront get-distribution-config --id "$dist" --query "DistributionConfig.Origins.Items[?DomainName=='$ORIGIN'] | [0].CustomHeaders.Items[?HeaderName=='X-Origin-Verify'] | [0].HeaderValue" --output text 2>/dev/null)
   [[ -n $want && $got == "$want" ]] && ok "CloudFront 비밀 헤더 = SSM 값" || bad "CloudFront 비밀 헤더: 없거나 SSM 값과 다름(runbook 4-6 C)"
   unset want got
 else
