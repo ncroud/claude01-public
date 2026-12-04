@@ -1,0 +1,41 @@
+# app-bird-3: 매니페스트 검사(lab ④, 방식 B). 배포와 따로 돌고 아무것도 배포하지 않는다.
+# 작업 브랜치(claude/**) push에서 먼저 돌려 초록불일 때만 main 병합을 제안한다. main push에서도 한 번 더 돈다(알림용).
+# 기본 켬. 끄기: 저장소 변수 LAB_MANIFESTS_AUTO=false(소문자). 수동 실행(Run workflow)은 언제나 가능.
+# 클러스터·AWS에 접속하지 않는다(비용 0). 검사: 파드 설정 최신 여부(make-settings --check),
+#   kustomize 묶기, 객체 형식·네임스페이스·이미지 태그·lab 테이블, ingress/argocd 파일 형식과 Application 경로.
+name: app-bird-3-manifests
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - services/app-bird-3/cluster/**
+      - services/app-bird-3/build/config/**
+      - services/app-bird-2/config/**
+      - services/app-bird-2/backend/tools/**
+      - .github/workflows/app-bird-3-manifests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-bird-3-manifests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || vars.LAB_MANIFESTS_AUTO != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 고정한 Rust 설치(rust-toolchain.toml)
+        working-directory: services/app-bird-2/backend
+        run: rustup toolchain install && rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: services/app-bird-2/backend -> target
+          shared-key: lab-manifests-${{ hashFiles('services/app-bird-2/backend/Cargo.toml') }}
+      - name: 파드 설정이 최신인지(lab 테이블 확인 포함)
+        run: bash services/app-bird-3/cluster/tools/make-settings.sh --check
+      - name: kustomize 묶기 + 형식 검사
+        run: |
+          kubectl kustomize services/app-bird-3/cluster/app/base > /tmp/rendered.yaml
+          python3 services/app-bird-3/cluster/tools/check-manifests.py < /tmp/rendered.yaml
