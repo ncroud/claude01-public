@@ -49,7 +49,7 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ap-northeast-2
-      ECR_REPO: app-bird-3/lab
+      ECR_REPO: app-bird-3/lab   # = app-bird-3/<APP>
       PLATFORM: linux/arm64
       # 포장 방법(app-bird-3)과 앱 소스를 나눈다. 앱을 바꾸면 APP_DIR과 위 paths만 바꾼다
       DOCKERFILE: services/app-bird-3/build/image/Dockerfile
@@ -122,6 +122,7 @@ jobs:
       group: app-bird-3-deploy-tag
       cancel-in-progress: false
     env:
+      APP: lab   # 앱 이름(cluster/apps/<앱>). 이미지 CI 공용화는 두 번째 앱 때(lab-D021)
       TAG: ${{ needs.image.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,11 +135,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for try in 1 2 3 4; do
             git fetch -q origin main && git reset -q --hard origin/main
-            result=$(python3 services/app-bird-3/cluster/tools/set-tag.py "$TAG" | tee /dev/stderr | tail -1)
+            result=$(python3 services/app-bird-3/cluster/tools/set-tag.py "$APP" "$TAG" | tee /dev/stderr | tail -1)
             if [ "$result" != changed ]; then
               echo "### 매니페스트 태그: 바꾸지 않음 ($result)" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi
-            git commit -qam "app-bird-3: 이미지 태그 $TAG 배포 (CI ${GITHUB_RUN_ID})"
+            git commit -qam "app-bird-3: $APP 이미지 태그 $TAG 배포 (CI ${GITHUB_RUN_ID})"
             if git push -q origin HEAD:main; then
               echo "### 매니페스트 태그: \`$TAG\` 커밋 $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi

@@ -329,7 +329,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 ### 10-4. 앱 추가·삭제 (lab-D024)
 **추가**: ① `app-<앱>-data`·`app-<앱>`(·`-edge`) 스택 → ② 이미지 CI → ③ Git `cluster/apps/<앱>/` 추가 → ④ 클러스터 스택 앱 목록 갱신(Pod Identity 연결). 다른 앱·클러스터는 그대로.
 **삭제**: ① Git 폴더 삭제(ArgoCD가 파드·Ingress 삭제 → ALB 규칙·DNS 정리) → ② 정리 확인 → ③ 클러스터 스택 앱 목록에서 제거 → ④ `app-<앱>` 스택 삭제(서비스만 내림) → ⑤ 완전 삭제면 `-data`도 삭제(ECR 이미지 비우고).
-- 순서를 `add-app.sh`·`remove-app.sh`로 묶는다(확인 포함).
+- 순서를 `cluster/tools/add-app.sh`·`remove-app.sh`로 묶었다(2026-12-04): add는 Git 뼈대(app.yaml, base, 선택 ingress)를 만들고 예외 네임스페이스를 AppProject에 넣고 검사한 뒤 AWS 할 일을 보여 준다. remove는 `plan → git → (커밋·병합) → verify` 단계로 진행하고 AWS 정리 목록을 보여 준다. AWS는 직접 바꾸지 않는다(IaC 뒤 스택 생성·삭제로 바꿈).
 - ApplicationSet 템플릿에 리소스 정리 finalizer를 넣는다(폴더를 지우면 클러스터 자원도 삭제).
 - external-dns는 `policy: sync` + TXT 소유 표시(자기가 만든 레코드만 지움, 상용 레코드 보호).
 

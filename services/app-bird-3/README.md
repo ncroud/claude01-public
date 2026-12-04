@@ -11,7 +11,7 @@
 | `cluster/apps/<앱>/` | 앱마다 폴더 하나(지금은 `lab`): `app.yaml`(이름·네임스페이스), `base/`(01~04, kustomization, 파드 설정), `ingress/` | ArgoCD ApplicationSet이 자동 등록·동기화 |
 | `cluster/argocd/` | ArgoCD 설치, AppProject 2개, ApplicationSet 2개(`install.sh`) | 클러스터 생성일 한 번 |
 | `cluster/platform/<부품>/` | 공용 부품(LB Controller, external-dns 등, 5단계부터) | ArgoCD ApplicationSet |
-| `cluster/tools/` | `make-settings.sh`(파드 설정 생성/검사), `set-tag.py`(CI 태그 갱신), `tmp-apply.sh`(임시 수동 배포) | CI·사람 |
+| `cluster/tools/` | `add-app.sh`·`remove-app.sh`(앱 추가·삭제 순서와 확인, lab-D024), `set-tag.py <앱> <태그>`(CI 태그 갱신), `check-manifests.py`(검사), `make-settings.sh`(앱 lab의 파드 설정 생성/검사), `tmp-apply.sh <앱>`(임시 수동 배포) | CI·사람 |
 
 CI/CD는 GitHub 규칙상 `.github/workflows/`에 있다.
 
