@@ -27,5 +27,5 @@ ingressClassParams:
     group:
       name: app-bird-3
     prefixListsIDs:
-      - pl-22a6434b   # 확인 필요(runbook 4-6)
+      - pl-22a6434b   # 서울 CloudFront origin-facing, 2026-12-04 확인
 
