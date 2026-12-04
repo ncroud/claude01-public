@@ -320,7 +320,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | arm64, NAT 없음, 프리픽스 위임 | 노드·네트워크 비용 절감 |
 
 규칙
-6. 모든 자원에 태그 `Project=app-bird-3`, `App=<앱>`(공유 노드는 EKS 비용 분할 데이터로 앱별 확인).
+6. 모든 자원에 태그 `Service=app-bird-3`, `App=<앱>`(공유 노드는 EKS 비용 분할 데이터로 앱별 확인).
 7. 파드 requests는 실제 사용량에 맞춘다: **calc CPU requests 1500m → 500m**(limits 2 유지).
 8. lab 노드는 **최소 1개**로 시작(필요하면 2).
 9. 지운 뒤 확인: ALB 0, 연결 안 된 EIP 0, EC2 0.

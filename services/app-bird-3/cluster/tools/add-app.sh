@@ -106,7 +106,7 @@ metadata:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
-    alb.ingress.kubernetes.io/tags: Project=app-bird-3,App=$app,Env=lab
+    alb.ingress.kubernetes.io/tags: Service=app-bird-3,App=$app,Env=lab
 spec:
   ingressClassName: alb
   rules:

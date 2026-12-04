@@ -16,7 +16,7 @@ metadata:
     alb.ingress.kubernetes.io/healthcheck-path: /api/health
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=70
     alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=70
-    alb.ingress.kubernetes.io/tags: Project=app-bird-3,App=lab,Env=lab
+    alb.ingress.kubernetes.io/tags: Service=app-bird-3,App=lab,Env=lab
     external-dns.alpha.kubernetes.io/hostname: origin-lab.nc2030.com
 spec:
   ingressClassName: alb

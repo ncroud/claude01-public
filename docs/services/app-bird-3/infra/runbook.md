@@ -84,16 +84,16 @@ deploy-stack.sh <스택>
 | 9 | 전체 삭제 → 재생성 리허설 | `prd.md` 6장 V1·V2 |
 
 ## 4-2. 2단계 콘솔 절차 (화면: 인증서·S3·CloudFront·레코드)
-AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로그인한다. 모든 자원에 `Project=app-bird-3` 태그를 붙인다.
+AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로그인한다. 모든 자원에 `Service=app-bird-3` 태그를 붙인다.
 
 **시작 전 확인: 상용 배포를 건드리지 않기**
 - 상용 calc CloudFront 배포 ID는 `<CF_DISTRIBUTION_ID>`다. 이 배포는 열지도, 고치지도 않는다.
-- 편집 화면에 들어가기 전에 배포 ID, 대체 도메인, 태그를 확인한다. 대체 도메인은 `lab.nc2030.com`이어야 하고, 태그는 `Project=app-bird-3`이어야 한다.
+- 편집 화면에 들어가기 전에 배포 ID, 대체 도메인, 태그를 확인한다. 대체 도메인은 `lab.nc2030.com`이어야 하고, 태그는 `Service=app-bird-3`이어야 한다.
 - 상용 정책(`app-bird-2-...`)은 고치지 않는다. 필요하면 복제해서 `app-bird-3-...` 이름으로 새로 만든다.
 
 **1) ACM 인증서 (리전: 미국 동부 버지니아 북부, us-east-1)**
 1. ACM → 인증서 요청 → 퍼블릭 인증서를 고른다.
-2. 도메인 `lab.nc2030.com`을 넣고 DNS 검증을 고른다. 태그 `Project=app-bird-3`을 붙인다.
+2. 도메인 `lab.nc2030.com`을 넣고 DNS 검증을 고른다. 태그 `Service=app-bird-3`을 붙인다.
 3. "Route 53에서 레코드 생성"을 누른다. 상태가 "발급됨"으로 바뀔 때까지 기다린다(보통 몇 분).
 
 **2) S3 버킷 (리전: 서울, ap-northeast-2)**
@@ -173,13 +173,13 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 6. 관찰성: 제어부 로깅 모두 끔(CloudWatch 요금).
 7. 애드온: **vpc-cni, kube-proxy, coredns, Amazon EKS Pod Identity Agent**만. 나머지(노드 모니터링, metrics-server 등)는 해제.
    - vpc-cni → 선택적 구성 설정 → 구성 값에 `{"env":{"ENABLE_PREFIX_DELEGATION":"true"}}` (노드당 파드 29 → 110, lab-D021)
-8. 태그 `Project=app-bird-3` → 생성. 상태가 **활성**이 될 때까지 기다린다.
+8. 태그 `Service=app-bird-3` → 생성. 상태가 **활성**이 될 때까지 기다린다.
 
 **C. 노드 그룹 `app-bird-3-system` (약 5분)**
 1. 클러스터 → 컴퓨팅 → 노드 그룹 추가. 이름 `app-bird-3-system`, 노드 역할 `app-bird-3-eks-node`.
 2. AMI 유형 **Amazon Linux 2023 (ARM64) Standard**, 용량 **온디맨드**, 인스턴스 **c7g.large**, 디스크 20GiB.
 3. 크기: 원하는 1, 최소 1, 최대 3(lab-D023, 관측 7단계에서 2로). 업데이트 최대 사용 불가 1.
-4. 서브넷 2개(2c·2d), 원격 액세스 끔. 태그 `Project=app-bird-3` → 생성. 노드 2개가 **Ready**.
+4. 서브넷 2개(2c·2d), 원격 액세스 끔. 태그 `Service=app-bird-3` → 생성. 노드 2개가 **Ready**.
 
 **D. Pod Identity 연결**
 - 클러스터 → 액세스 → Pod Identity 연결 생성(3개):
@@ -214,7 +214,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - 먼저(조직 Owner, 한 번): GitHub 조직 `ncroud` → Settings → Member privileges → Deploy keys 허용(lab-D019). 꺼져 있으면 Deploy keys 화면에 "Disabled by ncroud"가 보인다.
 1. 키 만들기: `ssh-keygen -t ed25519 -N "" -C argocd-app-bird-3 -f ~/argocd-key`
 2. 공개 키 보기: `cat ~/argocd-key.pub` → GitHub `claude01` → Settings → Deploy keys → Add deploy key, 제목 `argocd-app-bird-3`, 붙여넣기, **Allow write access는 체크하지 않음**.
-3. 개인 키를 SSM에: `aws ssm put-parameter --region ap-northeast-2 --name /app-bird-3/argocd/deploy-key --type SecureString --value file://$HOME/argocd-key --tags Key=Project,Value=app-bird-3`
+3. 개인 키를 SSM에: `aws ssm put-parameter --region ap-northeast-2 --name /app-bird-3/argocd/deploy-key --type SecureString --value file://$HOME/argocd-key --tags Key=Service,Value=app-bird-3`
 4. 로컬 키 지우기: `rm ~/argocd-key ~/argocd-key.pub`
 - 키 값은 대화·문서·저장소에 붙여 넣지 않는다. 키는 **클러스터를 쓰는 기간에만** 둔다: 클러스터를 지우는 날 GitHub·SSM에서 같이 지우고(4-4장 F-5), 다시 만드는 날 새로 만든다(lab-D020).
 - SSM 읽기는 사용자 `lab`도 `/app-bird-3/*`와 AWS 공개 값(`/aws/service/*`)만 된다(`lab-operators-policy.json` `ReadSsmParameters`, 루트가 적용).
@@ -237,7 +237,7 @@ aws ec2 describe-managed-prefix-lists --region ap-northeast-2 --filters Name=pre
 
 **B. 비밀 헤더 값 만들기 (사용자 `lab`, 한 번)**
 1. CloudShell: `openssl rand -hex 24` → 48자 값(화면에만, 어디에도 붙여 넣지 않음)
-2. Systems Manager → Parameter Store → 파라미터 생성: 이름 `/app-bird-3/origin-verify`, 표준, **SecureString**, 값 = 위 값, 태그 `Project=app-bird-3`.
+2. Systems Manager → Parameter Store → 파라미터 생성: 이름 `/app-bird-3/origin-verify`, 표준, **SecureString**, 값 = 위 값, 태그 `Service=app-bird-3`.
 
 **C. CloudFront가 헤더를 붙이게 (사용자, 콘솔, 한 번)**
 - CloudFront → `app-bird-3-lab` → 원본 → `origin-lab.nc2030.com` 편집 → 사용자 정의 헤더 추가: 이름 `X-Origin-Verify`, 값 = B의 값 → 저장(배포 약 5분).

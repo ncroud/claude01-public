@@ -27,11 +27,12 @@
 | lab-D020 | **배포 키의 노출 범위를 줄인다**(사용자 2026-12-04): ① 사용자 `lab`의 SSM 읽기를 `/app-bird-3/*`와 AWS 공개 값(`/aws/service/*`)으로 좁힌다(전에는 모든 파라미터). ③ 키는 클러스터를 쓰는 기간에만 두고, 클러스터를 지우는 날 GitHub·SSM에서 같이 지운다. 매니페스트 별도 저장소 분리(②)는 하지 않는다 | 2026-12-04 |
 | lab-D021 | **다중 앱 구조**(사용자 2026-12-04): 도메인 1:1 앱(폴더 `cluster/apps/<앱>` = 네임스페이스 `lab-<앱>`) 1:N 서비스. ArgoCD ApplicationSet(`apps`·`platform`)이 폴더마다 앱 등록. ALB 1개 공유(Ingress 그룹), 노드 공유(늘릴 땐 개수, 프리픽스 위임). 앱별 ECR·파드 역할. calc도 이 구조로 옮긴다. 이미지 CI 공용화는 두 번째 앱 때 (`infra/infrastructure.md` 10-1) | 2026-12-04 |
 | lab-D022 | **IaC 스택 구성과 규칙 5개**(사용자 2026-12-04): base / cluster(켰다 껐다, Pod Identity 연결을 앱 목록으로 반복 생성) / app / app-data(보존) / app-edge(us-east-1). 이름은 앱 이름으로, 보존과 삭제 자원 분리, Git에 ARN·계정 ID 없음, 앱 목록 기준은 Git 폴더, 클러스터 삭제 전 Ingress 정리. CloudFormation 유지 (10-2) | 2026-12-04 |
-| lab-D023 | **비용 규칙**(사용자 2026-12-04): 클러스터·ALB 공유, 쓸 때만 켬, 태그 `Project`·`App`, calc CPU requests 1500m→500m(limits 2), lab 노드 최소 1개, 삭제 후 ALB·EIP·EC2 0 확인, Spot은 Karpenter 단계에서 앱 노드만 (10-3) | 2026-12-04 |
+| lab-D023 | **비용 규칙**(사용자 2026-12-04): 클러스터·ALB 공유, 쓸 때만 켬, 태그 `Service`·`App`, calc CPU requests 1500m→500m(limits 2), lab 노드 최소 1개, 삭제 후 ALB·EIP·EC2 0 확인, Spot은 Karpenter 단계에서 앱 노드만 (10-3) | 2026-12-04 |
 | lab-D024 | **앱 단위 추가·삭제**(사용자 2026-12-04): 정해진 순서(스택→이미지→폴더 / 폴더→확인→연결 제거→스택)를 `add-app.sh`·`remove-app.sh`로 묶음. 서비스만 내리기와 완전 삭제(data 스택) 구분. ApplicationSet 정리 finalizer, external-dns `sync` + TXT 소유 표시 (10-4) | 2026-12-04 |
 | lab-D025 | **도메인은 앱별 매개변수**(사용자 2026-12-04): 규칙은 미정(lab-Q31). 원본 인증서는 앱 스택이 앱 도메인으로 만듦(25개 넘으면 와일드카드). CloudFront 인증서는 화면 있는 앱의 us-east-1 스택 (10-5) | 2026-12-04 |
 | lab-D026 | **첫 앱 이름은 `lab`, 네임스페이스는 `app-bird-3` 유지**(사용자 2026-12-04): 폴더 `cluster/apps/lab/`, ECR `app-bird-3/lab`, 파드 역할 `app-bird-3-lab`, 태그 `App=lab`. lab-D021의 네임스페이스 규칙 `lab-<앱>`은 기본값이고 앱마다 바꿀 수 있다(AppProject 허용 목록에 추가) | 2026-12-04 |
 | lab-D027 | **ALB 직접 접속을 막고 CloudFront로만 들어오게 한다**(사용자 2026-12-04, lab-Q29): ① ALB 보안 그룹은 CloudFront 원본용 관리형 접두사 목록만 허용(IngressClassParams로 모든 Ingress에 강제, 0.0.0.0/0 규칙 없음) ② CloudFront가 붙이는 비밀 헤더 `X-Origin-Verify`가 맞을 때만 ALB 규칙이 앱으로 보냄(없으면 404). 값은 SSM `/app-bird-3/origin-verify`에만 두고 install.sh가 ApplicationSet에 넣음(Git에 없음). VPC 원본(ALB 내부용)은 클러스터를 다시 만들 때마다 CloudFront 원본을 다시 만들어야 해서 쓰지 않음 | 2026-12-04 |
+| lab-D028 | **비용 태그 키는 `Service`로 통일**(2026-12-04, Claude 실수 정정): 비용 할당 태그로 활성화된 키는 `Service`(runbook 0-2, ECR). runbook 2·3단계와 lab-D023·ALB 태그에 `Project`로 잘못 적었던 것을 `Service=app-bird-3`로 고침. 앱별은 `App=<앱>`(비용 할당 태그로 활성화 필요) | 2026-12-04 |
 
 ## 변경 이력
 | 날짜 | 내용 |
@@ -48,3 +49,4 @@
 | 2026-12-04 | lab-D021~D025 추가(사용자: 다중 앱 구조, IaC 스택·규칙, 비용 규칙, 앱 단위 추가·삭제, 도메인 매개변수) |
 | 2026-12-04 | lab-D026 추가(사용자: 첫 앱 이름 lab, 네임스페이스 app-bird-3) |
 | 2026-12-04 | lab-D027 추가(사용자: ALB 직접 접속 차단, CloudFront로만, lab-Q29 확정) |
+| 2026-12-04 | lab-D028 추가(태그 키 Service로 통일, Claude 실수 정정) |
