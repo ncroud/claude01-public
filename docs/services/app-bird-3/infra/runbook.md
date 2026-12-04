@@ -144,9 +144,17 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 **비용**: 사용하지 않을 때는 거의 0이다. S3에 몇 MB가 저장되고, CloudFront는 요청 수에 따라 과금되며, Route 53 호스팅 영역은 상용과 함께 쓴다(추가 비용 없음).
 
 ## 4-3. 4단계 미리 준비한 것 (매니페스트)
-- `services/app-bird-3/cluster/` (README 참고). 클러스터가 생기면 CloudShell에서:
-  1. 저장소 받기: `git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01/services/app-bird-3/cluster/`
-  2. 문법·스키마 확인(서버가 검사, 바꾸지 않음): `kubectl apply -k base --dry-run=server`
+- `services/app-bird-3/cluster/` (README 참고). 클러스터가 생기면 CloudShell에서(명령은 모두 저장소 맨 위 `~/claude01`에서):
+  0. CloudShell 도구(처음 한 번, 홈 폴더 `~/bin`에 남음. 2026-12-04 설치함):
+     - helm: `mkdir -p ~/bin && curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar -xz -C /tmp && mv /tmp/linux-amd64/helm ~/bin/`
+     - gh(비공개 저장소 받기용): `curl -fsSL https://github.com/cli/cli/releases/download/v2.83.0/gh_2.83.0_linux_amd64.tar.gz | tar -xz -C /tmp && mv /tmp/gh_2.83.0_linux_amd64/bin/gh ~/bin/`
+     - GitHub 로그인: `~/bin/gh auth login --hostname github.com --git-protocol https --web` → 8자리 코드를 PC 브라우저 `github.com/login/device`에 입력 → Authorize(`ncroud` 허용) → `~/bin/gh auth setup-git`. 다 쓰면 `~/bin/gh auth logout`.
+  1. 저장소 받기
+     - 처음: `cd ~ && git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01`
+     - 다음부터(얕은 복사본이라 `git pull`은 실패한다. 이 복사본은 고치지 않으므로 원격 main으로 맞춘다): `cd ~/claude01 && git fetch -q --depth 1 origin main && git checkout -q -B main FETCH_HEAD`
+     - 작업 브랜치를 시험할 때: `git fetch -q --depth 1 origin <브랜치> && git checkout -q FETCH_HEAD`
+  1-1. 켜기 전 점검: `bash services/app-bird-3/cluster/tools/check-keep.sh pre` → `결과: 모두 통과(pre)`(2026-12-04 통과)
+  2. 문법·스키마 확인(서버가 검사, 바꾸지 않음): `kubectl apply -k services/app-bird-3/cluster/apps/lab/base --dry-run=server`
   3. 적용: `bash services/app-bird-3/cluster/tools/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
   4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
 - arm64 실행 확인(2026-12-03, 클러스터 없이): 파드 실행 파일을 arm64로 빌드해 QEMU로 lab 설정과 함께 실행. 헬스, 동기 계산(π(10^10)=455052511), 비동기 작업(π(10^11)=4118054813), 종료 신호 정리 모두 정상. 이미지 자체(distroless)는 클러스터에서 처음 확인한다(이 환경의 이미지 빌드는 프록시 때문에 실패).
