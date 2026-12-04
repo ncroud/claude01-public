@@ -36,6 +36,7 @@
 | lab-Q28 | 확정(방향) | ArgoCD 화면을 서브도메인으로 열지 | **클러스터 완성 후 서브도메인(예: `argocd-lab.nc2030.com`)으로 연다**(사용자 2026-12-04). 그때까지는 port-forward. 이름·연결 방식(ALB 직접 또는 CloudFront)·접근 제한은 그때 정한다. 공개하면 접근 제한(CloudFront Function IP 허용 등)을 함께 둔다. 같은 도메인 하위 경로(`/argocd`)는 앱과 같은 출처라 제외 | lab-D017 | `infra/runbook.md` 4-5장 |
 | lab-Q29 | 미결정 | `origin-lab`(ALB)으로 CloudFront를 거치지 않고 직접 들어오는 것을 막는 방법(5단계) | 추천: ALB 보안 그룹을 CloudFront 관리형 접두사 목록만 허용 + CloudFront가 붙이는 비밀 헤더를 ALB 규칙으로 확인. 대안: CloudFront VPC 원본(ALB 내부용) | - | `services/app-bird-3/cluster/app/ingress/06-ingress.yaml` |
 | lab-Q30 | 미결정 | port-forward용 사용자 PC 접속 자격 증명(lab-D017) | 사용자 `lab`은 정책상 액세스 키를 스스로 만들 수 없다. 루트가 그날 쓸 키를 만들고 끝나면 지우거나, 다른 방식(IAM Identity Center 등)을 정한다 | lab-D017 | `services/app-bird-3/aws/iam/lab-operators-policy.json` |
+| lab-Q31 | 미결정 | 도메인 이름 규칙(사용자 주소·원본 주소) | 앱별 매개변수라 언제 정해도 구조는 그대로(lab-D025). 후보: `<앱>.lab.nc2030.com` / `<앱>.origin-lab.nc2030.com`, 기존 calc 주소 유지 여부 | lab-D025 | `infra/infrastructure.md` 10-5 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, c7g.large, ALB, 공인 IPv4, CloudFront 한국 전송)

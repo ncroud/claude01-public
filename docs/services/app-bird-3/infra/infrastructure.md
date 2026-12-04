@@ -24,6 +24,8 @@
 - `origin-lab`은 사용자에게 보이지 않는 내부 이름이다. CloudFront 원본 설정을 한 번 만들고 바꾸지 않기 위해, 그리고 CloudFront → ALB 구간 HTTPS 인증서를 받기 위해 둔다.
 
 ## 2. 스택 분리 (lab-D008)
+> 다중 앱 설계(lab-D022, 10장)로 바뀐다: `lab-base`에서 앱별 자원(ECR·테이블·CloudFront 등)을 앱 스택으로 뺀다. 아래 표는 처음 계획(앱 1개)이며, 템플릿을 쓸 때 10-2장 구성으로 옮긴다.
+
 | 스택 | 리전 | 내용 | 수명 |
 |---|---|---|---|
 | `lab-cert` | us-east-1 | CloudFront용 ACM(`lab.nc2030.com`) | 남겨 둠 |
@@ -271,3 +273,66 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | Redis 캐시 | 클러스터 안 파드 | – | Helm | 지워져도 됨 |
 | Redis 보존 | ElastiCache Serverless | `lab-base`(VPC 안) | 접속 정보 | 최소 과금 |
 | RDS | Aurora Serverless v2(0으로 일시 정지) | `lab-base`(VPC 안) | Secret | 앱에 Postgres 저장소 구현 필요 |
+
+## 10. 다중 앱 설계 (lab-D021~D025, 2026-12-04)
+여러 도메인·여러 서비스가 늘고 줄어도, 클러스터·ALB를 공유해 비용을 낮추고, 앱 하나를 IaC로 따로 넣고 뺄 수 있게 한다. 파일 작업은 클러스터 전에 한다(아직 미반영).
+
+### 10-1. 구조 (lab-D021)
+```
+도메인 ─1:1─ 앱(폴더 = 네임스페이스) ─1:N─ 서비스(Deployment) ─ 노드는 모든 앱이 공유
+```
+| 항목 | 앱마다 | 공유 |
+|---|---|---|
+| 폴더 | `cluster/apps/<앱>/`(서비스가 여럿이면 하위 폴더) | `cluster/argocd/`, `cluster/platform/`(LB Controller·external-dns·관측·Karpenter) |
+| ArgoCD | ApplicationSet이 폴더마다 Application 자동 생성 | ApplicationSet `apps`·`platform`, AppProject 2개(`apps`는 `lab-*` 네임스페이스만) |
+| 네임스페이스 | `lab-<앱>` | |
+| 이미지 | ECR `app-bird-3/<앱>` | 이미지 CI는 두 번째 앱이 생길 때 공용화(바뀐 앱만 빌드, `set-tag.py <앱> <태그>`) |
+| 파드 권한 | IAM `app-bird-3-<앱>` | |
+| 입구 | Ingress(자기 호스트) | **ALB 1개**(Ingress 그룹) |
+| 노드 | | 공유. 늘릴 땐 크기보다 개수(Karpenter). VPC CNI **프리픽스 위임**(노드당 파드 29 → 110) |
+- calc 전환: `cluster/app/` → `cluster/apps/calc/`, 네임스페이스 `app-bird-3` → `lab-calc`, ECR `app-bird-3/api` → `app-bird-3/calc`(새 저장소), 파드 역할 `app-bird-3-api` → `app-bird-3-calc`(아직 안 만듦).
+
+### 10-2. IaC 스택 (lab-D022)
+| 스택 | 리전 | 내용 | 수명 | 개수 |
+|---|---|---|---|---|
+| `app-bird-3-base` | 서울 | VPC·엔드포인트, CI 역할 | 유지 | 1 |
+| `app-bird-3-cluster` | 서울 | EKS, 노드, 애드온(프리픽스 위임), 플랫폼 역할, **Pod Identity 연결**(앱 목록을 받아 `Fn::ForEach`) | **켰다 껐다** | 1 |
+| `app-bird-3-app-<앱>` | 서울 | 파드 역할, 원본 인증서(앱 도메인), (화면 있으면) S3·CloudFront·DNS | 쉽게 지움 | 앱마다 |
+| `app-bird-3-app-<앱>-data` | 서울 | 테이블, ECR(`DeletionPolicy: Retain`) | 보존 | 앱마다 |
+| `app-bird-3-app-<앱>-edge` | us-east-1 | CloudFront 인증서(화면 있는 앱만) | 쉽게 지움 | 앱마다 |
+
+규칙
+1. 이름은 앱 이름 하나로 정해진다(`lab-<앱>`, `app-bird-3/<앱>`, `app-bird-3-<앱>`). **도메인은 예외: 앱별 매개변수**(lab-D025).
+2. 오래 남길 것(데이터·이미지)과 지울 것(클러스터·앱 런타임)을 다른 스택에 둔다.
+3. Git에 AWS 고유값(ARN·계정 ID)을 적지 않는다. 인증서는 ALB Controller가 호스트로 찾고, 레지스트리는 설치 때 계산한다.
+4. Pod Identity 연결은 클러스터 스택에 둔다. 앱 목록의 기준은 **Git `cluster/apps/*` 폴더**(스크립트가 읽어 매개변수로 넘김).
+5. 컨트롤러가 만든 자원(ALB·DNS 레코드)은 클러스터를 지우기 전에 Ingress부터 지워 정리하고, ALB 0개를 확인한다.
+- 도구는 CloudFormation 유지(lab-D006). 앱이 수십 개로 늘면 Terraform/CDK를 다시 검토.
+
+### 10-3. 비용 (lab-D023)
+| 설계 | 효과(추정, 서울) |
+|---|---|
+| 클러스터 1개·ALB 1개 공유 | 앱마다 제어부 월 $73·ALB 월 약 $20을 아낌. 앱이 늘수록 앱당 비용 감소(앱 1개 시간당 약 $0.22~0.32 → 20개면 앱당 약 $0.02) |
+| 쓸 때만 켬(클러스터 스택만 지움) | 상시 월 약 $230 → 예: 주 2일×6시간 월 약 $15. 꺼져 있을 때 월 $1~2 |
+| 도메인별 CloudFront·앱별 인증서 | 고정비 없음 |
+| arm64, NAT 없음, 프리픽스 위임 | 노드·네트워크 비용 절감 |
+
+규칙
+6. 모든 자원에 태그 `Project=app-bird-3`, `App=<앱>`(공유 노드는 EKS 비용 분할 데이터로 앱별 확인).
+7. 파드 requests는 실제 사용량에 맞춘다: **calc CPU requests 1500m → 500m**(limits 2 유지).
+8. lab 노드는 **최소 1개**로 시작(필요하면 2).
+9. 지운 뒤 확인: ALB 0, 연결 안 된 EIP 0, EC2 0.
+10. Spot은 Karpenter 단계에서 앱 노드에만, 시스템 노드는 온디맨드.
+
+### 10-4. 앱 추가·삭제 (lab-D024)
+**추가**: ① `app-<앱>-data`·`app-<앱>`(·`-edge`) 스택 → ② 이미지 CI → ③ Git `cluster/apps/<앱>/` 추가 → ④ 클러스터 스택 앱 목록 갱신(Pod Identity 연결). 다른 앱·클러스터는 그대로.
+**삭제**: ① Git 폴더 삭제(ArgoCD가 파드·Ingress 삭제 → ALB 규칙·DNS 정리) → ② 정리 확인 → ③ 클러스터 스택 앱 목록에서 제거 → ④ `app-<앱>` 스택 삭제(서비스만 내림) → ⑤ 완전 삭제면 `-data`도 삭제(ECR 이미지 비우고).
+- 순서를 `add-app.sh`·`remove-app.sh`로 묶는다(확인 포함).
+- ApplicationSet 템플릿에 리소스 정리 finalizer를 넣는다(폴더를 지우면 클러스터 자원도 삭제).
+- external-dns는 `policy: sync` + TXT 소유 표시(자기가 만든 레코드만 지움, 상용 레코드 보호).
+
+### 10-5. 도메인 (lab-D025)
+- 도메인은 **앱별 매개변수**로 받는다(이름 규칙에서 만들지 않음). 규칙은 아직 정하지 않았다(lab-Q31).
+- 원본 인증서는 앱 스택이 그 도메인으로 만든다(Route 53 DNS 검증 자동, 무료). ALB 하나에 인증서 25개까지라 앱 25개까지는 앱별 인증서, 넘으면 와일드카드로 묶는다.
+- CloudFront 인증서는 us-east-1에만 만들 수 있어 화면 있는 앱은 `-edge` 스택을 둔다.
+
