@@ -52,7 +52,7 @@ spec:
             tcpSocket: { port: http }
             initialDelaySeconds: 10
             periodSeconds: 20
-            failureThreshold: 1
+            failureThreshold: 3
           lifecycle:
             preStop:
               sleep: { seconds: 10 }
