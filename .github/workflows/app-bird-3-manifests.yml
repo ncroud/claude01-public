@@ -35,7 +35,11 @@ jobs:
           shared-key: lab-manifests-${{ hashFiles('services/app-bird-2/backend/Cargo.toml') }}
       - name: 파드 설정이 최신인지(lab 테이블 확인 포함)
         run: bash services/app-bird-3/cluster/tools/make-settings.sh --check
-      - name: kustomize 묶기 + 형식 검사
+      - name: 공용 검사(ArgoCD, 앱 등록 정보, 플랫폼, ingress)
+        run: python3 services/app-bird-3/cluster/tools/check-manifests.py common
+      - name: 앱마다 kustomize 묶기 + 형식 검사
         run: |
-          kubectl kustomize services/app-bird-3/cluster/apps/lab/base > /tmp/rendered.yaml
-          python3 services/app-bird-3/cluster/tools/check-manifests.py < /tmp/rendered.yaml
+          for d in services/app-bird-3/cluster/apps/*/; do
+            kubectl kustomize "$d/base" > /tmp/rendered.yaml
+            python3 services/app-bird-3/cluster/tools/check-manifests.py app "$d" < /tmp/rendered.yaml
+          done

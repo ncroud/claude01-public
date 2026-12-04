@@ -211,9 +211,9 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 
 **C. 클러스터가 생긴 날**
 1. `git clone`(4-3장)한 저장소에서 `bash services/app-bird-3/cluster/argocd/install.sh`
-2. `Synced/Healthy`와 파드 `Running` 확인.
+2. 앱마다 `Synced/Healthy`와 파드 `Running` 확인(`kubectl -n argocd get applicationsets,applications`).
 3. 자동 배포 확인(prd V5): 이미지 CI 수동 실행 → main 태그 커밋 → 약 2분 뒤 새 파드.
-4. 상태 보기(CloudShell): `kubectl -n argocd get applications`, `kubectl -n argocd describe application app-bird-3-lab`. 화면은 사용자 PC에서 port-forward(lab-D017, PC 자격 증명은 lab-Q30).
+4. 상태 보기(CloudShell): `kubectl -n argocd get applications`, `kubectl -n argocd describe application lab`. 화면은 사용자 PC에서 port-forward(lab-D017, PC 자격 증명은 lab-Q30).
 
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.

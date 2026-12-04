@@ -28,17 +28,21 @@ kubectl -n argocd create secret generic repo-claude01 \
   | kubectl apply -f -
 unset key
 
-echo "▶ 프로젝트와 앱(레지스트리 주소는 지금 계정에서 계산)"
+echo "▶ 프로젝트와 ApplicationSet(레지스트리 주소는 지금 계정에서 계산)"
 reg="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
-kubectl apply -f "$here/project.yaml"
-sed "s|__REGISTRY__|$reg|" "$here/application.yaml" | kubectl apply -f -
+kubectl apply -f "$here/projects.yaml"
+sed "s|__REGISTRY__|$reg|" "$here/appset-apps.yaml" | kubectl apply -f -
+kubectl apply -f "$here/appset-platform.yaml"
 
-echo "▶ 동기화 확인(최대 5분)"
-for i in $(seq 1 30); do
-  s=$(kubectl -n argocd get application app-bird-3-lab -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
-  echo "  $s"; [ "$s" = "Synced/Healthy" ] && break; sleep 10
+echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"
+for f in "$here"/../apps/*/app.yaml; do
+  app=$(sed -n 's/^name: *\([^ #]*\).*/\1/p' "$f"); ns=$(sed -n 's/^namespace: *\([^ #]*\).*/\1/p' "$f")
+  for i in $(seq 1 30); do
+    s=$(kubectl -n argocd get application "$app" -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+    echo "  $app: $s"; [ "$s" = "Synced/Healthy" ] && break; sleep 10
+  done
+  kubectl -n "$ns" get pods -o wide
 done
-kubectl -n app-bird-3 get pods -o wide
-echo "상태(CloudShell): kubectl -n argocd get applications"
+echo "상태(CloudShell): kubectl -n argocd get applicationsets,applications"
 echo "화면(사용자 PC, lab-D017): kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080"
 echo "  로그인 admin / 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"

@@ -1,0 +1,42 @@
+# AppProject 2개(lab-D021): 앱과 플랫폼 부품의 권한을 나눈다.
+# apps: 저장소 claude01만, 앱 네임스페이스에만 배포. 클러스터 범위 자원은 Namespace만.
+#   네임스페이스는 기본 lab-<앱>, 예외는 아래 목록에 추가(lab-D026: 앱 lab은 app-bird-3).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: app-bird-3 lab 앱(cluster/apps/*)
+  sourceRepos:
+    - git@github.com:ncroud/claude01.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: lab-*
+    - server: https://kubernetes.default.svc
+      namespace: app-bird-3
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+# platform: 클러스터 공용 부품(cluster/platform/*: LB Controller, external-dns, 나중에 관측·Karpenter).
+#   Helm 차트 저장소는 쓰는 것만 적는다. 차트가 CRD·ClusterRole·웹훅을 만들므로 클러스터 범위 자원을 허용한다.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: app-bird-3 lab 플랫폼 부품(cluster/platform/*)
+  sourceRepos:
+    - git@github.com:ncroud/claude01.git
+    - https://aws.github.io/eks-charts
+    - https://kubernetes-sigs.github.io/external-dns/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+    - server: https://kubernetes.default.svc
+      namespace: external-dns
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
