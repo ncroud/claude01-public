@@ -16,6 +16,10 @@ domainFilters:
   - origin-lab.nc2030.com
 extraArgs:
   - --aws-zone-type=public
+  # domainFilters가 영역 이름(nc2030.com)보다 좁으면 영역을 못 찾는다("filter for domains: []", 2026-12-04 실측).
+  # 상위 영역을 허용하되, 영역은 ID로 nc2030.com 하나만(권한 정책과 같은 영역).
+  - --aws-zone-match-parent
+  - --zone-id-filter=<HOSTED_ZONE_ID>
 serviceAccount:
   create: true
   name: external-dns
