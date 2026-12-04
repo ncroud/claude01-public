@@ -22,7 +22,7 @@
 | lab-D015 | **비동기 작업은 SQS 공유 대기열**(일반 큐 + DLQ, `lab-base`). 모든 파드가 한 대기열을 나눠 쓰고 죽으면 다른 파드가 이어받는다. 중복은 조건부 상태 변경으로 멱등 처리. Kafka·DynamoDB 대기열은 비교 후 제외(`infra/infrastructure.md` 4-1장) | 2026-12-03 |
 | lab-D016 | **ArgoCD 설치(6단계) 뒤에는 ECR에 새 이미지가 올라가면 자동으로 배포**한다(사용자 2026-12-04). 방식은 A: 이미지 CI가 ECR push 뒤 매니페스트 태그를 Git에 커밋 → ArgoCD 자동 동기화(lab-Q27). 구현은 6단계. 4단계 `tmp-apply.sh` 수동 적용은 ArgoCD 전 임시 단계 | 2026-12-04 |
 | lab-D017 | **ArgoCD 화면은 외부에 공개하지 않고 port-forward로 본다**(사용자 2026-12-04): 사용자 PC에서 `kubectl -n argocd port-forward svc/argocd-server 8080:80` → `http://localhost:8080`. CloudShell에서는 브라우저로 열 수 없어 상태는 명령으로 본다. `lab.nc2030.com/argocd`는 공개 앱과 같은 출처라 쓰지 않는다. 클러스터 완성 후에는 서브도메인으로 연다(lab-Q28, 세부는 그때) | 2026-12-04 |
-| lab-D018 | **매니페스트 검사 CI는 배포와 따로 돌고, 작업 브랜치에서 먼저 돌려 통과할 때만 main 병합을 제안한다(방식 B)**(사용자 2026-12-04). main 보호 규칙·PR 필수(방식 C)는 쓰지 않는다. 저장소 변수 `LAB_MANIFESTS_AUTO=false`로 끈다 | 2026-12-04 |
+| lab-D018 | **매니페스트 검사 CI는 배포와 따로 돌고, 작업 브랜치에서 먼저 돌려 통과할 때만 main 병합을 제안한다(방식 B). 작업 브랜치에서만 돈다**(사용자 2026-12-04). main 보호 규칙·PR 필수(방식 C)는 쓰지 않는다. 저장소 변수 `LAB_MANIFESTS_AUTO=false`로 끈다 | 2026-12-04 |
 
 ## 변경 이력
 | 날짜 | 내용 |
