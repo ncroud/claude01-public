@@ -1,0 +1,6 @@
+# 플랫폼 부품: external-dns (5단계, ApplicationSet platform이 읽음)
+name: external-dns
+namespace: external-dns
+chart: external-dns
+repoURL: https://kubernetes-sigs.github.io/external-dns/
+version: 1.24.0         # 2026-12-04 최신(앱 v0.24.0)

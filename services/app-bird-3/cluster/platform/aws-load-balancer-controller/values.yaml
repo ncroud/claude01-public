@@ -1,0 +1,17 @@
+# 차트 aws-load-balancer-controller 3.7.1 값. Git에 AWS ID를 적지 않는다(lab-D022 규칙 3): VPC는 이름 태그로 찾는다.
+# 권한: Pod Identity 연결(kube-system/aws-load-balancer-controller → 역할 app-bird-3-lbc).
+clusterName: app-bird-3
+region: ap-northeast-2
+vpcTags:
+  Name: app-bird-3
+replicaCount: 1                    # lab: 1개(비용). 컨트롤러가 잠깐 없어도 기존 ALB는 계속 동작
+enableServiceMutatorWebhook: false # LoadBalancer Service는 쓰지 않음(입구는 Ingress뿐)
+defaultTags:                       # 컨트롤러가 만드는 ALB·대상 그룹·보안 그룹 태그(lab-D023)
+  Project: app-bird-3
+  Env: lab
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }

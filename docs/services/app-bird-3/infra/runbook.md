@@ -155,12 +155,14 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 ## 4-4. 3단계 콘솔 절차 (EKS 클러스터, 노드 그룹, 파드 권한)
 사용자 `lab`, 서울. 비용은 클러스터를 만드는 순간부터(약 $0.27/시간). 같은 날 4단계까지 하고 지운다.
 
-**A. IAM 역할 3개 (한 번 만들고 남겨 둠, 무료)**
+**A. IAM 역할 5개 (한 번 만들고 남겨 둠, 무료)**
 | 역할 | 신뢰(누가 씀) | 권한 |
 |---|---|---|
 | `app-bird-3-eks-cluster` | AWS 서비스 → EKS → 사용 사례 "EKS - Cluster" | `AmazonEKSClusterPolicy`(자동 선택) |
 | `app-bird-3-eks-node` | AWS 서비스 → EC2 | `AmazonEKSWorkerNodePolicy`, `AmazonEKS_CNI_Policy`, `AmazonEC2ContainerRegistryPullOnly` |
 | `app-bird-3-lab` | 사용자 지정 신뢰 정책 `services/app-bird-3/aws/iam/pod-lab-trust.json` | 인라인 `app-bird-3-lab-table` = `pod-lab-policy.json`(테이블 `app-bird-3-data`만) |
+| `app-bird-3-lbc` | 같은 신뢰 정책(`pod-lab-trust.json`, Pod Identity 공용) | 인라인 `app-bird-3-lbc` = `pod-lbc-policy.json`(LB Controller 공식 정책 v3.7.1) |
+| `app-bird-3-external-dns` | 같은 신뢰 정책 | 인라인 `app-bird-3-external-dns` = `pod-external-dns-policy.json`(호스트 영역 `nc2030.com` 하나만) |
 
 **B. 클러스터 `app-bird-3` (약 10~15분 대기)**
 1. EKS → 클러스터 생성 → **사용자 지정 구성**(빠른 구성·**EKS Auto Mode는 끈다**: 노드를 AWS가 따로 관리하고 추가 요금).
@@ -170,16 +172,23 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 5. 네트워킹: VPC `app-bird-3`, 서브넷 2개(2c·2d), 보안 그룹은 비움(클러스터 보안 그룹 자동), 엔드포인트 액세스 **퍼블릭**.
 6. 관찰성: 제어부 로깅 모두 끔(CloudWatch 요금).
 7. 애드온: **vpc-cni, kube-proxy, coredns, Amazon EKS Pod Identity Agent**만. 나머지(노드 모니터링, metrics-server 등)는 해제.
+   - vpc-cni → 선택적 구성 설정 → 구성 값에 `{"env":{"ENABLE_PREFIX_DELEGATION":"true"}}` (노드당 파드 29 → 110, lab-D021)
 8. 태그 `Project=app-bird-3` → 생성. 상태가 **활성**이 될 때까지 기다린다.
 
 **C. 노드 그룹 `app-bird-3-system` (약 5분)**
 1. 클러스터 → 컴퓨팅 → 노드 그룹 추가. 이름 `app-bird-3-system`, 노드 역할 `app-bird-3-eks-node`.
 2. AMI 유형 **Amazon Linux 2023 (ARM64) Standard**, 용량 **온디맨드**, 인스턴스 **c7g.large**, 디스크 20GiB.
-3. 크기: 원하는 2, 최소 2, 최대 3. 업데이트 최대 사용 불가 1.
+3. 크기: 원하는 1, 최소 1, 최대 3(lab-D023, 관측 7단계에서 2로). 업데이트 최대 사용 불가 1.
 4. 서브넷 2개(2c·2d), 원격 액세스 끔. 태그 `Project=app-bird-3` → 생성. 노드 2개가 **Ready**.
 
 **D. Pod Identity 연결**
-- 클러스터 → 액세스 → Pod Identity 연결 생성: 역할 `app-bird-3-lab`, 네임스페이스 `app-bird-3`, 서비스 계정 `api`. (네임스페이스는 아직 없어도 된다.)
+- 클러스터 → 액세스 → Pod Identity 연결 생성(3개):
+  | 역할 | 네임스페이스 | 서비스 계정 |
+  |---|---|---|
+  | `app-bird-3-lab` | `app-bird-3` | `api` |
+  | `app-bird-3-lbc` | `kube-system` | `aws-load-balancer-controller` |
+  | `app-bird-3-external-dns` | `external-dns` | `external-dns` |
+- (네임스페이스는 아직 없어도 된다.)
 
 **E. 접속 확인 (CloudShell)**
 1. `aws eks update-kubeconfig --name app-bird-3 --region ap-northeast-2`
@@ -188,7 +197,8 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 4. 이어서 4단계(4-3장).
 
 **F. 지우기 (테스트 끝)**
-1. `kubectl delete namespace app-bird-3`(4단계를 했으면).
+1. **입구부터**(lab-D022 규칙 5): `kubectl delete ingress -A --all` → 1~2분 뒤 EC2 → 로드 밸런서에 `app-bird-3` ALB가 **없는지** 확인. ArgoCD가 있으면 먼저 `kubectl -n argocd delete applicationset apps`(앱 자원과 Ingress가 같이 지워짐).
+1-1. `kubectl delete namespace app-bird-3`(4단계를 했으면).
 2. 노드 그룹 삭제 → 끝날 때까지 기다림(약 5분).
 3. 클러스터 삭제(약 5분). Pod Identity 연결과 접근 항목은 같이 지워진다.
 4. 확인: EC2 인스턴스 0개, 연결 안 된 탄력적 IP 0개, 로드 밸런서 0개. IAM 역할 3개·VPC·테이블은 남긴다(무료).

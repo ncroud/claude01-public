@@ -14,3 +14,7 @@
 `<ACCOUNT_ID>`는 붙여 넣을 때 계정 ID로 바꾼다(저장소에는 적지 않는다).
 
 이름 규칙: 이 정책으로 만들 수 있는 자원은 이름이 `app-bird-3-`로 시작해야 한다(IAM 역할·정책·인스턴스 프로파일, S3 버킷, DynamoDB 테이블, ECR 저장소 `app-bird-3/…`). CloudFormation 스택은 `lab-`로 시작해야 바꾸거나 지울 수 있다.
+| `pod-lbc-policy.json` | 파드 역할 `app-bird-3-lbc` 인라인 정책: AWS Load Balancer Controller 공식 정책(v3.7.1 `docs/install/iam_policy.json` 그대로). 차트를 올리면 같은 버전으로 바꾼다 |
+| `pod-external-dns-policy.json` | 파드 역할 `app-bird-3-external-dns` 인라인 정책: 호스트 영역 `nc2030.com` 하나의 레코드만 바꿈 |
+
+파드 역할 3개(`app-bird-3-lab`, `-lbc`, `-external-dns`)는 같은 신뢰 정책 `pod-lab-trust.json`(EKS Pod Identity)을 쓴다.

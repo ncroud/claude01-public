@@ -1,0 +1,6 @@
+# 플랫폼 부품: AWS Load Balancer Controller (5단계, ApplicationSet platform이 읽음)
+name: aws-load-balancer-controller
+namespace: kube-system
+chart: aws-load-balancer-controller
+repoURL: https://aws.github.io/eks-charts
+version: 3.7.1          # 2026-12-04 최신(앱 v3.7.1). 올릴 때 IAM 정책(aws/iam/pod-lbc-policy.json)도 같은 버전으로

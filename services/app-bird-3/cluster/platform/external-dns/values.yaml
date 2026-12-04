@@ -1,0 +1,24 @@
+# 차트 external-dns 1.24.0 값. Ingress의 host로 Route 53 레코드를 만들고, Ingress가 없어지면 지운다(lab-D024).
+# 상용 레코드 보호(이중): ① TXT 소유 표시 app-bird-3가 붙은 레코드만 바꾸고 지움 ② 이름 범위를 lab 원본 주소로 제한.
+#   앱 도메인이 새로 생기면(lab-D025, 규칙은 lab-Q31) domainFilters에 추가한다.
+# 권한: Pod Identity 연결(external-dns/external-dns → 역할 app-bird-3-external-dns, 호스트 영역 하나만).
+provider:
+  name: aws
+env:
+  - name: AWS_DEFAULT_REGION
+    value: ap-northeast-2
+sources:
+  - ingress
+policy: sync
+registry: txt
+txtOwnerId: app-bird-3
+domainFilters:
+  - origin-lab.nc2030.com
+extraArgs:
+  - --aws-zone-type=public
+serviceAccount:
+  create: true
+  name: external-dns
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 128Mi }

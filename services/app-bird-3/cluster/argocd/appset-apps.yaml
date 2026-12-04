@@ -1,5 +1,5 @@
 # 앱 자동 등록(lab-D021, D024): cluster/apps/<앱>/app.yaml 이 있으면 Application <앱>을 만든다.
-#   폴더를 지우면 Application과 그 자원(파드·Ingress)도 지운다(finalizer). ALB 규칙·DNS는 컨트롤러가 정리.
+#   <앱>/kustomization.yaml(base + ingress)을 배포. 폴더를 지우면 Application과 그 자원(파드·Ingress)도 지운다(finalizer). ALB 규칙·DNS는 컨트롤러가 정리.
 # 이미지: 태그는 Git(base/kustomization.yaml, 이미지 CI가 커밋), 레지스트리 주소는 __REGISTRY__를 install.sh가 넣는다(Git에 계정 ID 없음).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -27,7 +27,7 @@ spec:
       source:
         repoURL: git@github.com:ncroud/claude01.git
         targetRevision: main
-        path: '{{ .path.path }}/base'
+        path: '{{ .path.path }}'
         kustomize:
           images:
             - 'app-bird-3/{{ .name }}=__REGISTRY__/app-bird-3/{{ .name }}'

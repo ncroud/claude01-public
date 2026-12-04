@@ -1,0 +1,8 @@
+# 앱 lab 전체(ApplicationSet apps가 이 폴더를 배포): 본체(base) + 입구(ingress).
+# Ingress는 LB Controller가 없으면 아무 일도 하지 않고 기다린다(5단계 전에도 안전).
+# 수동 적용(tmp-apply.sh, 4단계)은 base만 쓴다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - base
+  - ingress/06-ingress.yaml

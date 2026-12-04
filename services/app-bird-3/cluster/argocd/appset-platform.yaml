@@ -36,9 +36,20 @@ spec:
       destination:
         server: https://kubernetes.default.svc
         namespace: '{{ .namespace }}'
+      # 차트가 렌더할 때마다 웹훅 인증서를 새로 만드는 경우(LB Controller) 계속 바뀜으로 보이지 않게 비교·덮어쓰기에서 뺀다.
+      ignoreDifferences:
+        - group: admissionregistration.k8s.io
+          kind: MutatingWebhookConfiguration
+          jqPathExpressions: ['.webhooks[]?.clientConfig.caBundle']
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          jqPathExpressions: ['.webhooks[]?.clientConfig.caBundle']
+        - kind: Secret
+          name: aws-load-balancer-tls
+          jsonPointers: [/data]
       syncPolicy:
         automated: { prune: true, selfHeal: true }
-        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        syncOptions: [CreateNamespace=true, ServerSideApply=true, RespectIgnoreDifferences=true]
         retry:
           limit: 5
           backoff: { duration: 10s, factor: 2, maxDuration: 3m }

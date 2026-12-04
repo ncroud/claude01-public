@@ -292,6 +292,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 노드 | | 공유. 늘릴 땐 크기보다 개수(Karpenter). VPC CNI **프리픽스 위임**(노드당 파드 29 → 110) |
 - 첫 앱 이름은 **`lab`**(사용자 2026-12-04, lab-D026): 폴더 `cluster/apps/lab/`, 네임스페이스 **`app-bird-3`**(규칙 `lab-<앱>`의 예외), ECR `app-bird-3/lab`(새 저장소, 사용자가 만듦), 파드 역할 `app-bird-3-lab`, 태그 `App=lab`. 네임스페이스는 앱마다 정할 수 있고, AppProject `apps`의 허용 목록에 넣는다.
 
+- **관측 도구 위치**(7단계, 사용자 2026-12-04): 클러스터 안 도구(Prometheus, Loki, Alloy, Grafana와 대시보드)는 `cluster/platform/<부품>/`. 앱별 수집 설정(ServiceMonitor, 앱 대시보드)은 `cluster/apps/<앱>/`(앱과 같이 넣고 뺌). 로그 버킷은 base 스택(보존), Loki·Grafana 파드 역할은 cluster 스택. 그때 AppProject `platform`에 네임스페이스 `monitoring`과 차트 저장소(prometheus-community, grafana)를 연다. 메모리 약 1~2GB라 노드 2개나 Karpenter가 필요할 수 있다.
+
 ### 10-2. IaC 스택 (lab-D022)
 | 스택 | 리전 | 내용 | 수명 | 개수 |
 |---|---|---|---|---|

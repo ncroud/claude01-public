@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """매니페스트 검사(lab ④ 방식 B, 다중 앱 lab-D021). 클러스터·AWS 접속 없이 Git 안에서만 본다. 저장소 루트에서 실행.
-  앱 하나:  kubectl kustomize <앱>/base | check-manifests.py app <앱 폴더>
+  앱 하나:  kubectl kustomize <앱 폴더> | check-manifests.py app <앱 폴더>   (base + ingress)
   공용:     check-manifests.py common      (ArgoCD 파일, 앱 등록 정보, 플랫폼 부품, ingress)
 """
 import fnmatch, pathlib, sys, yaml
@@ -86,6 +86,7 @@ def check_common():
         need(name not in names, f"{d}: 앱 이름 중복({name})"); names.add(name)
         need(ns and any(fnmatch.fnmatch(ns, p) for p in pats), f"{d}: 네임스페이스 {ns}가 AppProject apps 허용 목록({pats})에 없음")
         need((d / "base/kustomization.yaml").exists(), f"{d}: base/kustomization.yaml 없음")
+        need((d / "kustomization.yaml").exists(), f"{d}: kustomization.yaml 없음(ApplicationSet이 앱 폴더를 배포)")
         for p in sorted((d / "ingress").glob("*.yaml")) if (d / "ingress").exists() else []:
             for i, o in enumerate(load_all(p)):
                 if check_obj(o, f"{p}#{i}"):

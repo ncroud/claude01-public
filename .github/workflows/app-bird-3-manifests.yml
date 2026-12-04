@@ -40,6 +40,6 @@ jobs:
       - name: 앱마다 kustomize 묶기 + 형식 검사
         run: |
           for d in services/app-bird-3/cluster/apps/*/; do
-            kubectl kustomize "$d/base" > /tmp/rendered.yaml
+            kubectl kustomize "$d" > /tmp/rendered.yaml
             python3 services/app-bird-3/cluster/tools/check-manifests.py app "$d" < /tmp/rendered.yaml
           done
