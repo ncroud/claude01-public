@@ -28,6 +28,8 @@ spec:
         kubernetes.io/arch: arm64
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532    # distroless nonroot. 이미지 USER가 이름(nonroot)이라 숫자로 적어야 kubelet이 root 아님을 확인한다(2026-12-04 CreateContainerConfigError)
+        runAsGroup: 65532
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api

@@ -154,7 +154,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
      - 다음부터(얕은 복사본이라 `git pull`은 실패한다. 이 복사본은 고치지 않으므로 원격 main으로 맞춘다): `cd ~/claude01 && git fetch -q --depth 1 origin main && git checkout -q -B main FETCH_HEAD`
      - 작업 브랜치를 시험할 때: `git fetch -q --depth 1 origin <브랜치> && git checkout -q FETCH_HEAD`
   1-1. 켜기 전 점검: `bash services/app-bird-3/cluster/tools/check-keep.sh pre` → `결과: 모두 통과(pre)`(2026-12-04 통과)
-  2. 문법·스키마 확인(서버가 검사, 바꾸지 않음): `kubectl apply -k services/app-bird-3/cluster/apps/lab/base --dry-run=server`
+  2. (건너뜀) 서버 검사 `--dry-run=server`는 네임스페이스를 만들지 않아 처음엔 `namespaces "app-bird-3" not found`로 실패한다(2026-12-04). 문법은 매니페스트 CI가 이미 검사한다.
   3. 적용: `bash services/app-bird-3/cluster/tools/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
   4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
 - arm64 실행 확인(2026-12-03, 클러스터 없이): 파드 실행 파일을 arm64로 빌드해 QEMU로 lab 설정과 함께 실행. 헬스, 동기 계산(π(10^10)=455052511), 비동기 작업(π(10^11)=4118054813), 종료 신호 정리 모두 정상. 이미지 자체(distroless)는 클러스터에서 처음 확인한다(이 환경의 이미지 빌드는 프록시 때문에 실패).
@@ -202,7 +202,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 
 **E. 접속 확인 (CloudShell)**
 1. `aws eks update-kubeconfig --name app-bird-3 --region ap-northeast-2`
-2. `kubectl get nodes -o wide` → 2개 Ready, arm64
+2. `kubectl get nodes -o wide` → 1개 Ready, arm64(노드 합류 직후 1~2분은 `No resources found`)
 3. `kubectl get pods -n kube-system` → aws-node, kube-proxy, coredns, eks-pod-identity-agent Running
 4. 이어서 4단계(4-3장).
 
