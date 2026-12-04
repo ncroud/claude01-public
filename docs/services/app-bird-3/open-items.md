@@ -32,6 +32,7 @@
 | lab-Q24 | 이월 | 앱 지표(`/metrics`)와 대기 수 기준 증설 | 사용자 2026-12-03: **7단계에 한다**. `pod/`가 **별도 포트(9090, ALB·Ingress에 연결 안 함)**로 Prometheus 형식 지표를 내보낸다: `pod_jobs_running`, `pod_jobs_waiting`, `pod_jobs_slots`, `pod_jobs_rejected_total`, `pod_jobs_finished_total`(결과별). Prometheus가 파드마다 15~30초 간격으로 가져가고(PodMonitor), 총 대기 수는 `sum(pod_jobs_waiting)`. KEDA Prometheus 스케일러로 `(실행+대기) ÷ 자리 수` 기준 증설. 한계: 메모리 대기열이라 늘린 파드는 새 작업만 받음, 죽은 파드의 대기 작업은 합계에서 빠짐(근본 해결은 lab-Q26 SQS). 요청 수·지연은 ALB 지표, 로그는 JSON이라 Loki 바로 가능 | lab-D001 | `infra/infrastructure.md` 6장 |
 | lab-Q25 | 미결정 | 고정한 버전을 어떻게 올리나 | 기반 이미지·GitHub Action은 Dependabot(`services/app-bird-3/image`만, 월 1회 PR). BuildKit(워크플로 변수)과 apt 패키지 버전은 봇이 못 읽어 손으로 올린다 | lab-D010 | `infra/infrastructure.md` 4장 |
 | lab-Q26 | 이월 | SQS 대기열 구현(코드·템플릿) | 사용자 2026-12-03: 보류. 8단계(Karpenter·스팟·KEDA) 때 구현, 그 전까지는 `pod/` 메모리 대기열. `infra/infrastructure.md` 4-1장 설계대로 `pod/`의 메모리 대기열을 SQS로 바꾸고 `lab-base`에 큐·DLQ, 앱 역할에 권한. 손으로 만든 뒤 템플릿화(runbook 3장) | lab-D015 | `infra/infrastructure.md` 4-1장 |
+| lab-Q27 | 미결정 | 이미지가 바뀌면 자동 배포하는 방식 | 추천 A: 이미지 CI가 ECR push 뒤 매니페스트 태그를 Git에 커밋 → ArgoCD 자동 동기화(Git이 기준, 되돌리기 = Git 되돌리기, CI는 클러스터 권한 없음). B: ArgoCD Image Updater가 ECR을 보고 반영(Git 커밋 없이도 가능하나 Git과 실제가 달라질 수 있음). 공통: 레지스트리 주소(계정 ID)는 Git에 적지 않고 ArgoCD Application의 kustomize images로 넣음. 함께 정할 것: 이미지 CI 자동(`LAB_IMAGE_AUTO`)을 켤지 | lab-D016 | `infra/infrastructure.md` 5장 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, c7g.large, ALB, 공인 IPv4, CloudFront 한국 전송)
