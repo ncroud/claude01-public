@@ -200,6 +200,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/aws/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
 
 **B. 읽기 전용 배포 키 (사용자 `lab`, CloudShell, 한 번)**
+- 먼저(조직 Owner, 한 번): GitHub 조직 `ncroud` → Settings → Member privileges → Deploy keys 허용(lab-D019). 꺼져 있으면 Deploy keys 화면에 "Disabled by ncroud"가 보인다.
 1. 키 만들기: `ssh-keygen -t ed25519 -N "" -C argocd-app-bird-3 -f ~/argocd-key`
 2. 공개 키 보기: `cat ~/argocd-key.pub` → GitHub `claude01` → Settings → Deploy keys → Add deploy key, 제목 `argocd-app-bird-3`, 붙여넣기, **Allow write access는 체크하지 않음**.
 3. 개인 키를 SSM에: `aws ssm put-parameter --region ap-northeast-2 --name /app-bird-3/argocd/deploy-key --type SecureString --value file://$HOME/argocd-key --tags Key=Project,Value=app-bird-3`
