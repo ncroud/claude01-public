@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 6단계: ArgoCD 설치와 앱 연결(클러스터 접속 후 CloudShell에서). 여러 번 실행해도 같은 결과.
+#   사용: bash install.sh
+# 준비(한 번): GitHub 저장소 읽기 전용 배포 키(deploy key)의 개인 키를 SSM SecureString
+#   /app-bird-3/argocd/deploy-key 에 저장(runbook). 키 값은 대화·문서·저장소에 적지 않는다.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+CHART_VERSION=10.20.4
+REPO=git@github.com:ncroud/claude01.git
+PARAM=/app-bird-3/argocd/deploy-key
+export AWS_REGION=ap-northeast-2
+
+ctx=$(kubectl config current-context); case "$ctx" in *app-bird-3*) ;; *) echo "중단: 현재 클러스터가 app-bird-3이 아님($ctx)" >&2; exit 1;; esac
+
+echo "▶ ArgoCD $CHART_VERSION 설치(이미 있으면 갱신)"
+helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || true
+helm repo update argo >/dev/null
+helm upgrade --install argocd argo/argo-cd --version "$CHART_VERSION" \
+  -n argocd --create-namespace -f "$here/values.yaml" --wait --timeout 10m
+
+echo "▶ 저장소 읽기 자격 증명(SSM → Secret)"
+key=$(aws ssm get-parameter --name "$PARAM" --with-decryption --query Parameter.Value --output text) \
+  || { echo "중단: SSM $PARAM 없음(runbook 6단계 준비)" >&2; exit 1; }
+kubectl -n argocd create secret generic repo-claude01 \
+  --from-literal=type=git --from-literal=url="$REPO" --from-file=sshPrivateKey=<(printf '%s\n' "$key") \
+  --dry-run=client -o yaml | kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml \
+  | kubectl apply -f -
+unset key
+
+echo "▶ 프로젝트와 앱(레지스트리 주소는 지금 계정에서 계산)"
+reg="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+kubectl apply -f "$here/project.yaml"
+sed "s|__REGISTRY__|$reg|" "$here/application.yaml" | kubectl apply -f -
+
+echo "▶ 동기화 확인(최대 5분)"
+for i in $(seq 1 30); do
+  s=$(kubectl -n argocd get application app-bird-3-api -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+  echo "  $s"; [ "$s" = "Synced/Healthy" ] && break; sleep 10
+done
+kubectl -n app-bird-3 get pods -o wide
+echo "화면: kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080 (admin, 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"

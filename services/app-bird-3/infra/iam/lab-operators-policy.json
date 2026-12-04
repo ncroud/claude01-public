@@ -81,6 +81,16 @@
       "Resource": "*"
     },
     {
+      "Sid": "OwnSsmParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:PutParameter",
+        "ssm:DeleteParameter",
+        "ssm:AddTagsToResource"
+      ],
+      "Resource": "arn:aws:ssm:ap-northeast-2:*:parameter/app-bird-3/*"
+    },
+    {
       "Sid": "ReadOnlyIamRoute53Budgets",
       "Effect": "Allow",
       "Action": [

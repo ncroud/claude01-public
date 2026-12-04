@@ -193,6 +193,24 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 3. 클러스터 삭제(약 5분). Pod Identity 연결과 접근 항목은 같이 지워진다.
 4. 확인: EC2 인스턴스 0개, 연결 안 된 탄력적 IP 0개, 로드 밸런서 0개. IAM 역할 3개·VPC·테이블은 남긴다(무료).
 
+## 4-5. 6단계 준비 (ArgoCD, 클러스터 없이 미리)
+파일: `services/app-bird-3/argocd/`(README 참고). 클러스터가 생긴 날 `bash install.sh` 한 번.
+
+**A. 사용자 `lab`에 SSM 저장 권한 추가 (루트, 한 번)**
+- IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/infra/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
+
+**B. 읽기 전용 배포 키 (사용자 `lab`, CloudShell, 한 번)**
+1. 키 만들기: `ssh-keygen -t ed25519 -N "" -C argocd-app-bird-3 -f ~/argocd-key`
+2. 공개 키 보기: `cat ~/argocd-key.pub` → GitHub `claude01` → Settings → Deploy keys → Add deploy key, 제목 `argocd-app-bird-3`, 붙여넣기, **Allow write access는 체크하지 않음**.
+3. 개인 키를 SSM에: `aws ssm put-parameter --region ap-northeast-2 --name /app-bird-3/argocd/deploy-key --type SecureString --value file://$HOME/argocd-key --tags Key=Project,Value=app-bird-3`
+4. 로컬 키 지우기: `rm ~/argocd-key ~/argocd-key.pub`
+- 키 값은 대화·문서·저장소에 붙여 넣지 않는다. 클러스터를 지워도 SSM 키는 남는다(무료 표준 파라미터).
+
+**C. 클러스터가 생긴 날**
+1. `git clone`(4-3장)한 저장소에서 `bash services/app-bird-3/argocd/install.sh`
+2. `Synced/Healthy`와 파드 `Running` 확인.
+3. 자동 배포 확인(prd V5): 이미지 CI 수동 실행 → main 태그 커밋 → 약 2분 뒤 새 파드.
+
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
 

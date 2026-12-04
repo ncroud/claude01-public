@@ -1,0 +1,13 @@
+# ArgoCD Helm 차트 값(argo-cd 10.20.4 = ArgoCD v3.6.4, install.sh가 버전 고정).
+# Git 확인 간격은 차트 기본 120초(configs.cm.timeout.reconciliation).
+# 실습용 최소 구성: 로그인 연동(dex)·알림 끔, 화면은 port-forward로만(외부 노출 없음).
+dex:
+  enabled: false
+notifications:
+  enabled: false
+configs:
+  params:
+    server.insecure: true        # TLS는 port-forward 구간뿐이라 끔(외부 공개 안 함)
+server:
+  service:
+    type: ClusterIP

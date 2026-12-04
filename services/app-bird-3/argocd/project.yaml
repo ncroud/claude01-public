@@ -1,0 +1,16 @@
+# AppProject: 이 프로젝트의 앱은 claude01 저장소에서만 가져오고, app-bird-3 네임스페이스에만 배포한다.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: app-bird-3
+  namespace: argocd
+spec:
+  description: app-bird-3 lab
+  sourceRepos:
+    - git@github.com:ncroud/claude01.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: app-bird-3
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
