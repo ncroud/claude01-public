@@ -338,3 +338,27 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 - 원본 인증서는 앱 스택이 그 도메인으로 만든다(Route 53 DNS 검증 자동, 무료). ALB 하나에 인증서 25개까지라 앱 25개까지는 앱별 인증서, 넘으면 와일드카드로 묶는다.
 - CloudFront 인증서는 us-east-1에만 만들 수 있어 화면 있는 앱은 `-edge` 스택을 둔다.
 
+
+### 10-6. 손으로 만든 것 → 자동화 범위 (2026-12-04, 사용자 확인)
+스택 배치는 10-2(lab-D022)를 따른다.
+
+**자동화(CloudFormation)로 옮김**
+| 손으로 만든 것 | 스택 |
+|---|---|
+| VPC, 서브넷 2개, S3·DynamoDB 엔드포인트, 태그 예산 | `base` |
+| EKS 클러스터·노드 역할, 실행 템플릿 `app-bird-3-node`, LBC·external-dns 역할, Pod Identity 연결 | `cluster` |
+| 역할 `app-bird-3-lab`, 원본 인증서 `origin-lab`, S3 프런트 버킷, CloudFront `app-bird-3-lab` | `app-lab` |
+| DynamoDB `app-bird-3-data`, ECR `app-bird-3/lab` | `app-lab-data`(Retain. 이미 있는 자원은 가져오기, lab-Q07) |
+| us-east-1 인증서 `lab.nc2030.com` | `app-lab-edge` |
+
+**손으로 남김**
+| 항목 | 이유 |
+|---|---|
+| 사람용 IAM(사용자 `lab`, 그룹·정책, `SignInLocalDevelopmentAccess`) | 자동화를 돌리는 사람 권한. 루트가 한 번 |
+| CI 역할 `app-bird-3-ci`, 배포 역할(lab-D029) | 자동화의 열쇠. 템플릿은 두되 한 번만 배포(`base`에서 분리 검토) |
+| SSM SecureString(`/app-bird-3/origin-verify`, `/app-bird-3/argocd/deploy-key`) | CloudFormation은 SecureString을 만들 수 없고, 비밀을 템플릿에 두지 않는다 |
+| Route 53 호스팅 영역 `nc2030.com` | 상용 calc와 공유. 레코드는 external-dns·앱 스택이 만든다 |
+| 비용 배분 태그 활성화, vCPU 할당량 | 계정 설정, 한 번 |
+| GitHub 조직 배포 키 정책 | AWS 밖 |
+
+**템플릿 때 정할 것**: CloudFront 비밀 헤더 값. CloudFormation은 SSM SecureString을 CloudFront 속성에 읽어 넣지 못한다 → (a) Secrets Manager로 옮겨 `{{resolve:secretsmanager:…}}`(월 약 0.4달러) 또는 (b) 배포 스크립트가 SSM 값을 읽어 `NoEcho` 매개변수로 넘김.
