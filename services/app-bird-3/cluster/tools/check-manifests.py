@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """매니페스트 검사(lab ④, 방식 B). 클러스터·AWS 접속 없이 Git 안에서만 본다.
 입력: kustomize로 묶은 결과(표준입력). 저장소 루트에서 실행.
-  kubectl kustomize services/app-bird-3/cluster/app/base | python3 services/app-bird-3/cluster/tools/check-manifests.py
+  kubectl kustomize services/app-bird-3/cluster/apps/calc/base | python3 services/app-bird-3/cluster/tools/check-manifests.py
 """
 import pathlib, sys, yaml
 
 ROOT = pathlib.Path("services/app-bird-3/cluster")
-NS = "app-bird-3"
+NS = "lab-calc"
 errs = []
 
 def need(cond, msg):
@@ -36,7 +36,7 @@ for dep in kinds.get("Deployment", []):
     spec = dep["spec"]["template"]["spec"]
     for c in spec["containers"]:
         img = c.get("image", "")
-        need(img.startswith("app-bird-3/api:") and len(img.split(":")[1]) >= 7,
+        need(img.startswith("app-bird-3/calc:") and len(img.split(":")[1]) >= 7,
              f"Deployment: 이미지 태그 이상({img})")
         lim, req = c["resources"]["limits"], c["resources"]["requests"]
         need(lim.get("memory") == req.get("memory"), "Deployment: memory requests≠limits")

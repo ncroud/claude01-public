@@ -290,7 +290,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 파드 권한 | IAM `app-bird-3-<앱>` | |
 | 입구 | Ingress(자기 호스트) | **ALB 1개**(Ingress 그룹) |
 | 노드 | | 공유. 늘릴 땐 크기보다 개수(Karpenter). VPC CNI **프리픽스 위임**(노드당 파드 29 → 110) |
-- calc 전환: `cluster/app/` → `cluster/apps/calc/`, 네임스페이스 `app-bird-3` → `lab-calc`, ECR `app-bird-3/api` → `app-bird-3/calc`(새 저장소), 파드 역할 `app-bird-3-api` → `app-bird-3-calc`(아직 안 만듦).
+- calc 전환(2026-12-04 반영, ECR `app-bird-3/calc`는 사용자가 만듦): `cluster/app/` → `cluster/apps/calc/`, 네임스페이스 `app-bird-3` → `lab-calc`, ECR `app-bird-3/api` → `app-bird-3/calc`(새 저장소), 파드 역할 `app-bird-3-api` → `app-bird-3-calc`(아직 안 만듦).
 
 ### 10-2. IaC 스택 (lab-D022)
 | 스택 | 리전 | 내용 | 수명 | 개수 |

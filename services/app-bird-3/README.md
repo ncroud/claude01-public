@@ -8,8 +8,8 @@
 | `build/frontend/` | 화면 빌드(`build.sh`) | 화면 CI |
 | `build/image/` | 서버 이미지(`Dockerfile`, arm64) | 이미지 CI |
 | `aws/iam/`, `aws/ecr/`, `aws/cloudfront/` | AWS 리소스 정책·설정 기록 | 사람이 콘솔/CLI로 적용 |
-| `cluster/app/base/` | 앱 매니페스트(01~04, kustomization, 파드 설정). **ArgoCD가 보는 폴더** | ArgoCD 자동 동기화 |
-| `cluster/app/ingress/` | ALB 입구(06) | LB Controller 설치 뒤 |
+| `cluster/apps/calc/base/` | 앱 매니페스트(01~04, kustomization, 파드 설정). **ArgoCD가 보는 폴더** | ArgoCD 자동 동기화 |
+| `cluster/apps/calc/ingress/` | ALB 입구(06) | LB Controller 설치 뒤 |
 | `cluster/argocd/` | ArgoCD 설치와 앱 연결(`install.sh`) | 클러스터 생성일 한 번 |
 | `cluster/tools/` | `make-settings.sh`(파드 설정 생성/검사), `set-tag.py`(CI 태그 갱신), `tmp-apply.sh`(임시 수동 배포) | CI·사람 |
 
@@ -18,4 +18,4 @@ CI/CD는 GitHub 규칙상 `.github/workflows/`에 있다.
 | 워크플로 | 쓰는 폴더 | 결과 |
 |---|---|---|
 | `app-bird-3-frontend.yml` | `build/frontend`, `build/config` | S3 → lab.nc2030.com |
-| `app-bird-3-image.yml` | `build/image`, `cluster/tools/set-tag.py` | ECR push → `cluster/app/base` 태그 커밋 → ArgoCD 반영 |
+| `app-bird-3-image.yml` | `build/image`, `cluster/tools/set-tag.py` | ECR push → `cluster/apps/calc/base` 태그 커밋 → ArgoCD 반영 |

@@ -10,7 +10,7 @@ spec:
     - git@github.com:ncroud/claude01.git
   destinations:
     - server: https://kubernetes.default.svc
-      namespace: app-bird-3
+      namespace: lab-calc
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace

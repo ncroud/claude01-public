@@ -7,7 +7,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api
-  namespace: app-bird-3
+  namespace: lab-calc
   labels: { app: api }
 spec:
   replicas: 1
@@ -31,7 +31,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
-          image: app-bird-3/api   # 레지스트리 주소와 태그는 tmp-apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
+          image: app-bird-3/calc   # 레지스트리 주소와 태그는 tmp-apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
           ports:
             - { name: http, containerPort: 8080 }
           env:
@@ -42,7 +42,7 @@ spec:
             - { name: POD_MAX_QUEUE, value: "3" }
             - { name: RUST_LOG, value: info }
           resources:
-            requests: { cpu: 1500m, memory: 330Mi }
+            requests: { cpu: 500m, memory: 330Mi }
             limits: { cpu: "2", memory: 330Mi }
           readinessProbe:
             httpGet: { path: /api/health, port: http }

@@ -12,7 +12,7 @@ import json, sys
 v = json.load(open(sys.argv[1]))["values"]["service"]
 assert v["tableName"] == "app-bird-3-data" and "lab." in v["origin"], f"lab 값이 아님: {v}"
 PY
-out="$here/../app/base/settings.lab.json"
+out="$here/../apps/calc/base/settings.lab.json"
 if [ "${1:-}" = --check ]; then
   same=$(python3 -c 'import json,sys;a,b=(json.load(open(f)) for f in sys.argv[1:]);[x.pop("build",None) for x in (a,b)];print(a==b)' "$tmp/settings.json" "$out")
   [ "$same" = True ] || { echo "base/settings.lab.json이 최신이 아님: make-settings.sh 실행" >&2; exit 1; }

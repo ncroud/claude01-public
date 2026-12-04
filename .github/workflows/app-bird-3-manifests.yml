@@ -37,5 +37,5 @@ jobs:
         run: bash services/app-bird-3/cluster/tools/make-settings.sh --check
       - name: kustomize 묶기 + 형식 검사
         run: |
-          kubectl kustomize services/app-bird-3/cluster/app/base > /tmp/rendered.yaml
+          kubectl kustomize services/app-bird-3/cluster/apps/calc/base > /tmp/rendered.yaml
           python3 services/app-bird-3/cluster/tools/check-manifests.py < /tmp/rendered.yaml
