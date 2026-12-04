@@ -21,7 +21,7 @@
 | [x] | 3. VPC + EKS + 노드그룹(2026-12-04, c7g.large 1대, 실행 템플릿 v2, Pod Identity 3개) | `infra/runbook.md` 4장 |
 | [x] | 4. 매니페스트 수동 적용(2026-12-04, arm64 실행·Pod Identity·`/api/health` 확인. `runAsUser: 65532` 수정) | `infra/runbook.md` 4장 |
 | [x] | 5. LB Controller, ALB, `origin-lab` → `/api`(2026-12-04, `lab.nc2030.com/api/health` ok. external-dns `--aws-zone-match-parent` 수정) | `infra/runbook.md` 4장 |
-| [~] | 6. ArgoCD(2026-12-04 설치, 앱 3개 Synced/Healthy. 남음: 이미지 CI→자동 배포 확인) | `infra/runbook.md` 4장 |
+| [x] | 6. ArgoCD(2026-12-04 설치, 앱 3개 Synced/Healthy. 이미지 CI 47359260067 → main 태그 `db6365c` → ArgoCD가 파드 자동 교체 확인) | `infra/runbook.md` 4장 |
 | [ ] | 7. 관측 | `infra/runbook.md` 4장 |
 | [ ] | 8. Karpenter | `infra/runbook.md` 4장 |
 | [ ] | 9. 삭제 → 재생성 리허설 | `infra/runbook.md` 2장 |
