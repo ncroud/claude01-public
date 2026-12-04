@@ -39,7 +39,6 @@
         "cloudwatch:*",
         "sqs:*",
         "events:*",
-        "ssm:GetParameter*",
         "pricing:*",
         "servicequotas:Get*",
         "servicequotas:List*",
@@ -87,6 +86,35 @@
         "ssm:PutParameter",
         "ssm:DeleteParameter",
         "ssm:AddTagsToResource"
+      ],
+      "Resource": "arn:aws:ssm:ap-northeast-2:*:parameter/app-bird-3/*"
+    },
+    {
+      "Sid": "ReadSsmParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-northeast-2:*:parameter/app-bird-3/*",
+        "arn:aws:ssm:*::parameter/aws/service/*"
+      ]
+    },
+    {
+      "Sid": "ListSsmParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:DescribeParameters"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadSsmTags",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:ListTagsForResource"
       ],
       "Resource": "arn:aws:ssm:ap-northeast-2:*:parameter/app-bird-3/*"
     },

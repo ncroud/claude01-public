@@ -192,6 +192,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 2. 노드 그룹 삭제 → 끝날 때까지 기다림(약 5분).
 3. 클러스터 삭제(약 5분). Pod Identity 연결과 접근 항목은 같이 지워진다.
 4. 확인: EC2 인스턴스 0개, 연결 안 된 탄력적 IP 0개, 로드 밸런서 0개. IAM 역할 3개·VPC·테이블은 남긴다(무료).
+5. **배포 키 지우기**(lab-D020, 키가 살아 있는 시간을 줄임): GitHub `claude01` → Settings → Deploy keys → `argocd-app-bird-3` 삭제, Systems Manager → Parameter Store → `/app-bird-3/argocd/deploy-key` 삭제. 다시 만드는 날 4-5장 B를 다시 한다(5분). lab을 완전히 끝내면 조직 `ncroud`의 배포 키 허용도 다시 끈다(lab-D019).
 
 ## 4-5. 6단계 준비 (ArgoCD, 클러스터 없이 미리)
 파일: `services/app-bird-3/cluster/argocd/`(README 참고). 클러스터가 생긴 날 `bash install.sh` 한 번.
@@ -205,7 +206,8 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 2. 공개 키 보기: `cat ~/argocd-key.pub` → GitHub `claude01` → Settings → Deploy keys → Add deploy key, 제목 `argocd-app-bird-3`, 붙여넣기, **Allow write access는 체크하지 않음**.
 3. 개인 키를 SSM에: `aws ssm put-parameter --region ap-northeast-2 --name /app-bird-3/argocd/deploy-key --type SecureString --value file://$HOME/argocd-key --tags Key=Project,Value=app-bird-3`
 4. 로컬 키 지우기: `rm ~/argocd-key ~/argocd-key.pub`
-- 키 값은 대화·문서·저장소에 붙여 넣지 않는다. 클러스터를 지워도 SSM 키는 남는다(무료 표준 파라미터).
+- 키 값은 대화·문서·저장소에 붙여 넣지 않는다. 키는 **클러스터를 쓰는 기간에만** 둔다: 클러스터를 지우는 날 GitHub·SSM에서 같이 지우고(4-4장 F-5), 다시 만드는 날 새로 만든다(lab-D020).
+- SSM 읽기는 사용자 `lab`도 `/app-bird-3/*`와 AWS 공개 값(`/aws/service/*`)만 된다(`lab-operators-policy.json` `ReadSsmParameters`, 루트가 적용).
 
 **C. 클러스터가 생긴 날**
 1. `git clone`(4-3장)한 저장소에서 `bash services/app-bird-3/cluster/argocd/install.sh`
