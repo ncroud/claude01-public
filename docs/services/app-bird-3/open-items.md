@@ -39,6 +39,7 @@
 | lab-Q31 | 이월 | 도메인 이름 규칙(사용자 주소·원본 주소) | 앱별 매개변수라 언제 정해도 구조는 그대로(lab-D025). 후보: `<앱>.lab.nc2030.com` / `<앱>.origin-lab.nc2030.com`, 기존 calc 주소 유지 여부. 사용자 2026-12-04: 두 번째 앱 추가 때 정한다 | lab-D025 | `infra/infrastructure.md` 10-5 |
 
 ## B. 확인할 사실
+- [ ] 2026-12-05 Cost Explorer: 2026-12-04 실습 실제 비용(EKS·EC2·ELB, 추정 약 0.4달러, 시간당 약 0.22달러) → infra 10-8 단가 보정. 같은 날 `App` 비용 배분 태그 활성화
 - [ ] 서울 리전 단가(EKS, c7g.large, ALB, 공인 IPv4, CloudFront 한국 전송)
 - [ ] EKS 관리형 ArgoCD(EKS Capabilities)의 요금과 CloudFormation 지원 범위
 - [ ] GPU 인스턴스 할당량(신규 계정 기본 0 여부)
