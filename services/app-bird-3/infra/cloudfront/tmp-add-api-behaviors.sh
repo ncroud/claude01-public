@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # lab CloudFront에 /api 동작 3개를 넣는다. 기본은 미리보기만 하고, --apply를 줄 때만 바꾼다.
 # 같은 경로 동작이 이미 있으면 새 설정으로 바꾼다(여러 번 실행해도 결과가 같다).
-# 사용: bash add-api-behaviors.sh            # 미리보기
-#       bash add-api-behaviors.sh --apply    # 실제 반영
+# 사용: bash tmp-add-api-behaviors.sh            # 미리보기
+#       bash tmp-add-api-behaviors.sh --apply    # 실제 반영
 set -euo pipefail
 PROD=<CF_DISTRIBUTION_ID>
 DOMAIN=lab.nc2030.com

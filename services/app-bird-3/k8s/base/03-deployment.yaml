@@ -31,7 +31,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
-          image: app-bird-3/api   # 레지스트리 주소와 태그는 apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
+          image: app-bird-3/api   # 레지스트리 주소와 태그는 tmp-apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
           ports:
             - { name: http, containerPort: 8080 }
           env:

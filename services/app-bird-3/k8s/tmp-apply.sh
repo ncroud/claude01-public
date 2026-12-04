@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 4단계: 앱을 클러스터에 올린다(kubectl 접속 후, CloudShell 등). 6단계부터는 ArgoCD가 대신한다.
-#   사용: bash apply.sh [이미지 태그]   태그를 비우면 base/kustomization.yaml의 태그(CI가 커밋한 값)
+#   사용: bash tmp-apply.sh [이미지 태그]   태그를 비우면 base/kustomization.yaml의 태그(CI가 커밋한 값)
 #   ArgoCD(6단계) 뒤에는 비상용. 평소에는 ArgoCD가 Git대로 반영한다(lab-D016).
 # 레지스트리 주소는 지금 계정에서 계산한다(계정 ID를 저장소에 적지 않음).
 set -euo pipefail
