@@ -259,6 +259,9 @@ aws ec2 describe-managed-prefix-lists --region ap-northeast-2 --filters Name=pre
 2. ALB 직접: `curl -sk --max-time 5 https://<ALB DNS 이름>/api/health` → **시간 초과**(보안 그룹이 막음)
 3. 값 바꾸기(유출 의심 시): SSM 값 변경 → CloudFront 헤더 변경 → `bash install.sh` 다시 실행(ApplicationSet 갱신). 바꾸는 몇 분 동안 `/api`가 404일 수 있다.
 
+## 4-7. 문제가 생기면
+- `docs/services/app-bird-3/infra/troubleshooting.md`(실제로 겪은 문제 13개: 증상·원인·확인·해결).
+
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
 
