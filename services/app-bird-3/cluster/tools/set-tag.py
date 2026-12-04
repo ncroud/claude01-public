@@ -13,8 +13,8 @@ import re
 import subprocess
 import sys
 
-KUST = pathlib.Path(__file__).resolve().parent.parent / "apps" / "calc" / "base" / "kustomization.yaml"
-PAT = re.compile(r'(- name: app-bird-3/calc\n\s+newTag: ")([0-9a-f]{7,40})(")')
+KUST = pathlib.Path(__file__).resolve().parent.parent / "apps" / "lab" / "base" / "kustomization.yaml"
+PAT = re.compile(r'(- name: app-bird-3/lab\n\s+newTag: ")([0-9a-f]{7,40})(")')
 
 
 def git(*a: str) -> subprocess.CompletedProcess:
@@ -28,7 +28,7 @@ def main() -> None:
     text = KUST.read_text(encoding="utf-8")
     m = PAT.search(text)
     if not m:
-        sys.exit(f"{KUST}에서 app-bird-3/calc 태그를 못 찾음")
+        sys.exit(f"{KUST}에서 app-bird-3/lab 태그를 못 찾음")
     cur = m.group(2)
     if cur == new:
         print(f"태그가 이미 {new}"); print("same"); return

@@ -49,7 +49,7 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ap-northeast-2
-      ECR_REPO: app-bird-3/calc
+      ECR_REPO: app-bird-3/lab
       PLATFORM: linux/arm64
       # 포장 방법(app-bird-3)과 앱 소스를 나눈다. 앱을 바꾸면 APP_DIR과 위 paths만 바꾼다
       DOCKERFILE: services/app-bird-3/build/image/Dockerfile
@@ -111,7 +111,7 @@ jobs:
           aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="${{ steps.meta.outputs.tag }}" \
             --query 'imageDetails[0].{tag:imageTags[0],bytes:imageSizeInBytes,pushed:imagePushedAt,digest:imageDigest}' --output table
           echo "### 이미지: \`${{ steps.meta.outputs.image }}\`" >> "$GITHUB_STEP_SUMMARY"
-  # 매니페스트 태그 커밋(lab-D016 방식 A): services/app-bird-3/cluster/apps/calc/base/kustomization.yaml의 newTag를 이 커밋 7자리로.
+  # 매니페스트 태그 커밋(lab-D016 방식 A): services/app-bird-3/cluster/apps/lab/base/kustomization.yaml의 newTag를 이 커밋 7자리로.
   # 이미 같은 태그거나, 더 새 커밋의 태그가 이미 있으면 커밋하지 않는다(set-tag.py).
   deploy-tag:
     needs: image

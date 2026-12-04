@@ -35,10 +35,10 @@ sed "s|__REGISTRY__|$reg|" "$here/application.yaml" | kubectl apply -f -
 
 echo "▶ 동기화 확인(최대 5분)"
 for i in $(seq 1 30); do
-  s=$(kubectl -n argocd get application app-bird-3-calc -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+  s=$(kubectl -n argocd get application app-bird-3-lab -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
   echo "  $s"; [ "$s" = "Synced/Healthy" ] && break; sleep 10
 done
-kubectl -n lab-calc get pods -o wide
+kubectl -n app-bird-3 get pods -o wide
 echo "상태(CloudShell): kubectl -n argocd get applications"
 echo "화면(사용자 PC, lab-D017): kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080"
 echo "  로그인 admin / 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"

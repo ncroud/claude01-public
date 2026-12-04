@@ -4,7 +4,7 @@
 |---|---|
 | `values.yaml` | Helm 차트 값(최소 구성, 외부 노출 없음) |
 | `project.yaml` | AppProject `app-bird-3`: 저장소 `claude01`, 네임스페이스 `app-bird-3`만 |
-| `application.yaml` | Application `app-bird-3-calc`: main의 `services/app-bird-3/cluster/apps/calc/base`를 자동 동기화(prune, selfHeal). `__REGISTRY__`는 `install.sh`가 넣음 |
+| `application.yaml` | Application `app-bird-3-lab`: main의 `services/app-bird-3/cluster/apps/lab/base`를 자동 동기화(prune, selfHeal). `__REGISTRY__`는 `install.sh`가 넣음 |
 | `install.sh` | 설치·자격 증명·앱 연결·동기화 확인(여러 번 실행해도 같음) |
 
 흐름(lab-D016 방식 A): 이미지 CI → ECR push → main에 태그 커밋 → ArgoCD가 약 2분 안에 감지 → 파드 교체.
