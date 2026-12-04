@@ -38,4 +38,6 @@ for i in $(seq 1 30); do
   echo "  $s"; [ "$s" = "Synced/Healthy" ] && break; sleep 10
 done
 kubectl -n app-bird-3 get pods -o wide
-echo "화면: kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080 (admin, 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
+echo "상태(CloudShell): kubectl -n argocd get applications"
+echo "화면(사용자 PC, lab-D017): kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080"
+echo "  로그인 admin / 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
