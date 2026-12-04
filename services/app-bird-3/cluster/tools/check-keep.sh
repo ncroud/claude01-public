@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# 클러스터 켜기 전·끄기 뒤 점검(조회만, 비용 0). infra/infrastructure.md 10-8 분류 기준.
+#   bash check-keep.sh pre    # 켜기 전: 남아 있어야 할 것(A 무료 유지·B 보존)이 다 있나
+#   bash check-keep.sh post   # 끄기 뒤: pre 항목 + 남을 위험(D)이 0개인가
+# 하나라도 실패하면 끝에 목록을 보여 주고 종료 코드 1. 권한이 없어 못 본 항목은 "확인 불가"로 실패 처리.
+# 비밀 값은 화면에 내지 않는다(CloudFront 헤더는 SSM 값과 같은지만 비교).
+set -uo pipefail
+mode=${1:?사용: bash check-keep.sh pre|post}
+[[ $mode == pre || $mode == post ]] || { echo "사용: bash check-keep.sh pre|post" >&2; exit 2; }
+
+R=ap-northeast-2
+NAME=app-bird-3
+APP=lab
+DOMAIN=lab.nc2030.com
+ORIGIN=origin-lab.nc2030.com
+ZONE=<HOSTED_ZONE_ID>
+here="$(cd "$(dirname "$0")" && pwd)"
+TAG=$(grep -A1 "name: $NAME/$APP\$" "$here/../apps/$APP/base/kustomization.yaml" | sed -n 's/.*newTag: "\(.*\)"/\1/p')
+
+fails=()
+ok()   { printf '  ✅ %s\n' "$1"; }
+bad()  { printf '  ❌ %s\n' "$1"; fails+=("$1"); }
+# q <설명> <명령...>: 명령 결과(앞뒤 공백 제거)를 $out에 담는다. AWS 오류면 "확인 불가"로 실패.
+q() { local d=$1; shift; if ! out=$("$@" 2>/tmp/check-keep.err); then bad "$d: 확인 불가($(head -c 120 /tmp/check-keep.err | tr '\n' ' '))"; return 1; fi; out=$(echo "$out" | xargs); }
+has()  { local d=$1; shift; q "$d" "$@" || return; [[ -n $out && $out != None ]] && ok "$d" || bad "$d: 없음"; }
+none() { local d=$1; shift; q "$d" "$@" || return; [[ -z $out || $out == None || $out == 0 ]] && ok "$d: 0개" || bad "$d: 남음 → $out"; }
+
+echo "== A 무료 유지 =="
+for r in eks-cluster eks-node lab lbc external-dns ci; do
+  has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
+done
+has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text
+q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Name,Values="$NAME-public-*" --query 'length(Subnets)' --output text \
+  && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }
+has "실행 템플릿 $NAME-node" aws ec2 describe-launch-templates --region $R --launch-template-names $NAME-node --query 'LaunchTemplates[].LaunchTemplateName' --output text
+has "서울 인증서 $ORIGIN(발급됨)" aws acm list-certificates --region $R --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='$ORIGIN'].DomainName" --output text
+has "us-east-1 인증서 $DOMAIN(발급됨)" aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='$DOMAIN'].DomainName" --output text
+for p in /$NAME/argocd/deploy-key /$NAME/origin-verify; do
+  has "SSM $p" aws ssm get-parameter --region $R --name "$p" --query Parameter.Type --output text
+done
+
+echo "== B 보존 =="
+q "DynamoDB $NAME-data" aws dynamodb describe-table --region $R --table-name $NAME-data --query '[Table.TableStatus,Table.DeletionProtectionEnabled]' --output text \
+  && { [[ $out == "ACTIVE True" ]] && ok "DynamoDB $NAME-data(활성, 삭제 방지)" || bad "DynamoDB $NAME-data: 상태 $out(ACTIVE True 기대)"; }
+has "ECR $NAME/$APP:$TAG" aws ecr describe-images --region $R --repository-name $NAME/$APP --image-ids imageTag="$TAG" --query 'imageDetails[].imageTags[0]' --output text
+dist=$(aws cloudfront list-distributions --query "DistributionList.Items[?Aliases.Items[0]=='$DOMAIN'].Id" --output text 2>/dev/null)
+if [[ $dist =~ ^E[A-Z0-9]+$ ]]; then
+  ok "CloudFront $DOMAIN"
+  want=$(aws ssm get-parameter --region $R --name /$NAME/origin-verify --with-decryption --query Parameter.Value --output text 2>/dev/null)
+  got=$(aws cloudfront get-distribution-config --id "$dist" --query "DistributionConfig.Origins.Items[?DomainName=='$ORIGIN'].CustomHeaders.Items[?HeaderName=='X-Origin-Verify'].HeaderValue | [0][0]" --output text 2>/dev/null)
+  [[ -n $want && $got == "$want" ]] && ok "CloudFront 비밀 헤더 = SSM 값" || bad "CloudFront 비밀 헤더: 없거나 SSM 값과 다름(runbook 4-6 C)"
+  unset want got
+else
+  bad "CloudFront $DOMAIN: 없음 또는 확인 불가"
+fi
+
+if [[ $mode == post ]]; then
+  echo "== D 남을 위험(0개여야 함) =="
+  none "EKS 클러스터 $NAME" aws eks list-clusters --region $R --query "clusters[?@=='$NAME']" --output text
+  none "실행 중 EC2(Service=$NAME)" aws ec2 describe-instances --region $R --filters Name=tag:Service,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+  none "실행 중 EC2(eks:cluster-name=$NAME)" aws ec2 describe-instances --region $R --filters Name=tag:eks:cluster-name,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+  none "Karpenter EC2" aws ec2 describe-instances --region $R --filters Name=tag:karpenter.sh/discovery,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+  q "ALB" aws elbv2 describe-load-balancers --region $R --query 'LoadBalancers[].LoadBalancerArn' --output text && {
+    left=""; for a in $out; do
+      t=$(aws elbv2 describe-tags --region $R --resource-arns "$a" --query "TagDescriptions[].Tags[?Key=='Service'||Key=='elbv2.k8s.aws/cluster'].Value" --output text 2>/dev/null)
+      [[ $t == *$NAME* ]] && left+=" ${a##*:loadbalancer/}"
+    done; [[ -z $left ]] && ok "ALB($NAME): 0개" || bad "ALB($NAME): 남음 →$left"; }
+  none "LBC 보안 그룹" aws ec2 describe-security-groups --region $R --filters Name=tag:elbv2.k8s.aws/cluster,Values=$NAME --query 'SecurityGroups[].GroupId' --output text
+  none "남은 EBS(클러스터 태그)" aws ec2 describe-volumes --region $R --filters Name=tag-key,Values=kubernetes.io/cluster/$NAME --query 'Volumes[].VolumeId' --output text
+  none "연결 안 된 탄력적 IP" aws ec2 describe-addresses --region $R --query 'Addresses[?AssociationId==null].PublicIp' --output text
+  none "DNS 레코드 $ORIGIN" aws route53 list-resource-record-sets --hosted-zone-id $ZONE --query "ResourceRecordSets[?Name=='$ORIGIN.'].Type" --output text
+  q "EKS 로그 그룹" aws logs describe-log-groups --region $R --log-group-name-prefix /aws/eks/$NAME --query 'logGroups[].[logGroupName,retentionInDays]' --output text \
+    && { [[ -z $out || $out != *None* ]] && ok "EKS 로그 그룹: 없거나 보존 기간 있음" || bad "EKS 로그 그룹: 보존 기간 없음(영구 과금) → $out"; }
+fi
+
+rm -f /tmp/check-keep.err
+echo
+if ((${#fails[@]})); then echo "결과: 실패 ${#fails[@]}개"; printf ' - %s\n' "${fails[@]}"; exit 1; fi
+echo "결과: 모두 통과($mode)"
