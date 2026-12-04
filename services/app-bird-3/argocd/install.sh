@@ -10,6 +10,7 @@ REPO=git@github.com:ncroud/claude01.git
 PARAM=/app-bird-3/argocd/deploy-key
 export AWS_REGION=ap-northeast-2
 
+for c in kubectl helm aws; do command -v $c >/dev/null || { echo "중단: $c 없음(CloudShell에 helm이 없으면: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash)" >&2; exit 1; }; done
 ctx=$(kubectl config current-context); case "$ctx" in *app-bird-3*) ;; *) echo "중단: 현재 클러스터가 app-bird-3이 아님($ctx)" >&2; exit 1;; esac
 
 echo "▶ ArgoCD $CHART_VERSION 설치(이미 있으면 갱신)"
