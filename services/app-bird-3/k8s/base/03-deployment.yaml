@@ -1,5 +1,5 @@
 # 앱 파드(docs/services/app-bird-3/infra/infrastructure.md 4장).
-# 크기: 동기 1 + 비동기 1(계산 동시 2), 대기 3 → CPU 요청 1.5 / 상한 2, 메모리 512Mi. c7g.large 노드 하나에 파드 하나.
+# 크기: 동기 1 + 비동기 1(계산 동시 2), 대기 3 → CPU 요청 1.5 / 상한 2, 메모리 330Mi(측정 최대 약 250~316MB). c7g.large 노드 하나에 파드 하나.
 # 종료: SIGTERM을 받으면 새 요청을 503으로 막고 진행 중 계산을 최대 POD_DRAIN_SECONDS(기본 320초) 기다린다.
 #   그래서 terminationGracePeriodSeconds는 330. preStop 10초는 ALB가 대상에서 빼는 시간.
 # 헬스: /api/health는 종료 중 503 → readiness만 쓴다. liveness는 포트만 본다(종료 중에 재시작당하지 않게).
@@ -42,17 +42,17 @@ spec:
             - { name: POD_MAX_QUEUE, value: "3" }
             - { name: RUST_LOG, value: info }
           resources:
-            requests: { cpu: 1500m, memory: 512Mi }
-            limits: { cpu: "2", memory: 512Mi }
+            requests: { cpu: 1500m, memory: 330Mi }
+            limits: { cpu: "2", memory: 330Mi }
           readinessProbe:
             httpGet: { path: /api/health, port: http }
             periodSeconds: 5
-            failureThreshold: 2
+            failureThreshold: 1
           livenessProbe:
             tcpSocket: { port: http }
             initialDelaySeconds: 10
             periodSeconds: 20
-            failureThreshold: 3
+            failureThreshold: 1
           lifecycle:
             preStop:
               sleep: { seconds: 10 }
