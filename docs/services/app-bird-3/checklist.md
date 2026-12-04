@@ -10,7 +10,7 @@
 | [x] | 비용 할당 태그 `Service` 활성화, 계정 전체 예산 (2026-12-03) | `infra/runbook.md` 0-2장 |
 | [x] | 비용 이상 탐지 모니터(기존 모니터 사용, 2026-12-03 확인) | `infra/runbook.md` 0-2장 |
 | [x] | GitHub OIDC 공급자 존재 확인(있음, 2026-12-03) | `infra/runbook.md` 0-1장 |
-| [ ] | app-bird-3 태그 예산(1단계 ECR 생성 다음 날) | `infra/runbook.md` 0-2장 |
+| [x] | app-bird-3 태그 예산(2026-12-04 완료, 월 $15, `Service=app-bird-3`). 비용 할당 태그 `Service`·`Env` 활성, `App`은 리소스 생긴 뒤 활성화 | `infra/runbook.md` 0-2장 |
 | [ ] | 서울 단가·할당량 확인 | `open-items.md` B장 |
 
 ## 1. 단계별 설치 (단계마다 수동 → 템플릿화 → 재생성 확인)
