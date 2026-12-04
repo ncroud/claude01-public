@@ -24,4 +24,4 @@
 | [x] | 6. ArgoCD(2026-12-04 설치, 앱 3개 Synced/Healthy. 이미지 CI 47359260067 → main 태그 `db6365c` → ArgoCD가 파드 자동 교체 확인) | `infra/runbook.md` 4장 |
 | [ ] | 7. 관측 | `infra/runbook.md` 4장 |
 | [ ] | 8. Karpenter | `infra/runbook.md` 4장 |
-| [ ] | 9. 삭제 → 재생성 리허설 | `infra/runbook.md` 2장 |
+| [~] | 9. 삭제 → 재생성 리허설(2026-12-04 첫 삭제 완료, `check-keep.sh post` 통과. 재생성 남음) | `infra/runbook.md` 2장 |

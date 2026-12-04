@@ -211,7 +211,8 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 1-1. `kubectl delete namespace app-bird-3`(4단계를 했으면).
 2. 노드 그룹 삭제 → 끝날 때까지 기다림(약 5분).
 3. 클러스터 삭제(약 5분). Pod Identity 연결과 접근 항목은 같이 지워진다.
-4. 확인: EC2 인스턴스 0개, 연결 안 된 탄력적 IP 0개, 로드 밸런서 0개. IAM 역할 3개·VPC·테이블은 남긴다(무료).
+4. 확인: `bash services/app-bird-3/cluster/tools/check-keep.sh post` → `결과: 모두 통과(post)`(2026-12-04 첫 실측 통과). **배포 키를 지우기 전에** 돌린다(키도 점검 항목).
+- 2026-12-04 실측 순서(CloudShell): `kubectl -n argocd delete applicationset apps` → ALB 0개 대기(약 1~2분) → DNS 레코드 사라짐 확인 → `aws eks delete-nodegroup … && aws eks wait nodegroup-deleted …` → `aws eks delete-cluster … && aws eks wait cluster-deleted …` → `check-keep.sh post`.
 5. **배포 키 지우기**(lab-D020, 키가 살아 있는 시간을 줄임): GitHub `claude01` → Settings → Deploy keys → `argocd-app-bird-3` 삭제, Systems Manager → Parameter Store → `/app-bird-3/argocd/deploy-key` 삭제. 다시 만드는 날 4-5장 B를 다시 한다(5분). lab을 완전히 끝내면 조직 `ncroud`의 배포 키 허용도 다시 끈다(lab-D019).
 
 ## 4-5. 6단계 준비 (ArgoCD, 클러스터 없이 미리)
