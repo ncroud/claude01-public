@@ -387,3 +387,45 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 앱 추가 | `add-app.sh` → push → 앱 스택 배포(도메인 규칙 lab-Q31) |
 | 앱 삭제 | `remove-app.sh` → push → 앱 스택 삭제 |
 | 비밀 값 교체 | SSM → CloudFront 헤더 → `install.sh` 재실행(손, runbook 4-6 D) |
+
+### 10-8. 자원 분류와 켜기·끄기 때 남는 것 (2026-12-04)
+분류: **A** 무료 유지 / **B** 보존(데이터) / **C** 클러스터와 함께 / **D** 남을 위험(순서·확인 필요)
+
+| 자원 | 분류 | 비용(대략) | 켤 때 | 끌 때 |
+|---|---|---|---|---|
+| 사람용 IAM(`lab`·그룹·정책) | A | 0 | 그대로 | 남음 |
+| IAM 역할(클러스터·노드·lab·LBC·external-dns·CI) | A | 0 | 그대로 | 남음 |
+| VPC·서브넷·S3/DynamoDB 엔드포인트 | A | 0 | 그대로 | 남음 |
+| 실행 템플릿 `app-bird-3-node` | A | 0 | 노드가 사용 | 남음 |
+| 인증서(서울 `origin-lab`, us-east-1 `lab`) | A | 0 | LBC·CloudFront가 사용 | 남음 |
+| SSM 비밀(`origin-verify`·`deploy-key`) | A | 0 | `install.sh`가 읽음 | 남음 |
+| Route 53 영역 `nc2030.com`(상용과 공유) | A | 월 0.5달러(기존) | 그대로 | 남음 |
+| 예산·비용 태그 설정 | A | 0 | 그대로 | 남음 |
+| DynamoDB `app-bird-3-data` | B | 사용량만 | 앱이 사용 | 남음(삭제 방지) |
+| ECR `app-bird-3/lab` | B | 용량만 | 노드가 받음 | 남음 |
+| S3 프런트 | B | 월 몇 원 | 그대로 | 남음(화면 열림) |
+| CloudFront `app-bird-3-lab` | B | 요청만 | `/api` 정상 | 남음(`/api` 오류, lab-Q06) |
+| EKS 컨트롤 플레인 | C | 시간당 0.10달러 | 생성 | 삭제 |
+| 노드 EC2 c7g.large·디스크·공인 IP | C | 시간당 약 0.085달러 | 생성 | 삭제 |
+| Pod Identity 연결·접근 항목 | C | 0 | 생성 | 삭제 |
+| 클러스터 안 프로그램(ArgoCD·LBC·external-dns·앱) | C | 노드에 포함 | 생성(ArgoCD가 깃에서) | 삭제 |
+| ALB + 공인 IP 2개 | D | 시간당 약 0.035달러 | LBC가 생성 | Ingress 먼저 지워야 삭제 |
+| DNS 레코드 `origin-lab` | D | 0 | external-dns 생성 | Ingress 삭제 때 정리 |
+| ALB 보안 그룹 | D | 0 | LBC 생성 | ALB와 함께. 남으면 VPC 정리 막힘 |
+| 스택 삭제 실패 | D | 시간당 약 0.22달러 전부 | — | 실패 시 전부 남음 |
+| Prometheus 디스크(7단계) | D | GB당 월 약 0.1달러 | 생성 | PVC 삭제해야 사라짐 |
+| Karpenter 노드(8단계) | D | 노드당 시간당 0.08달러~ | 생성 | NodePool 삭제해야 사라짐 |
+| EKS 로그 그룹(켤 경우) | D | 소량 | 생성 | 남음(보존 7일) |
+
+- 켜 둔 동안 시간당 약 0.22달러(하루 약 5.3달러, 추정. 첫 클러스터 다음 날 Cost Explorer로 맞춘다). 꺼 둔 동안 B의 몇백 원.
+
+### 10-9. 자동 켜기·끄기 검토 결과 (2026-12-04)
+**대비됨**: ALB 주소 변경(CloudFront는 `origin-lab` 이름, external-dns 갱신) / 인증서 보존·호스트로 찾음 / 배포 순서(ApplicationSet retry) / Ingress 되살아남(selfHeal → ApplicationSet 삭제로 정리, runbook 4-4 F) / `install.sh` 컨텍스트 확인 통과 / 비밀은 SSM에서 다시 읽음.
+
+**템플릿·워크플로에 넣을 것**
+1. 접근 항목 2개(배포 역할, 사용자 `lab`). CloudFormation으로 만들면 만든 주체가 배포 역할이 된다.
+2. 끄기 실패 감지: 스택 DELETE_FAILED 확인 + 마지막에 EC2·ALB·EKS 0개 확인, 아니면 실패로 알림.
+3. 잊음 방지: 밤 자동 끄기 예약 + 예산 알림.
+4. 동시 실행 금지(GitHub Actions `concurrency`).
+5. EKS 버전 고정·지원 종료 전 갱신(연장 지원은 시간당 0.60달러).
+6. 끄기 순서 고정: 앱 ApplicationSet → ALB 0개(시간 제한, 넘으면 중단) → 플랫폼 → (7단계 PVC, 8단계 NodePool) → 스택.
