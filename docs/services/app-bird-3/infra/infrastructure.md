@@ -362,3 +362,28 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | GitHub 조직 배포 키 정책 | AWS 밖 |
 
 **템플릿 때 정할 것**: CloudFront 비밀 헤더 값. CloudFormation은 SSM SecureString을 CloudFront 속성에 읽어 넣지 못한다 → (a) Secrets Manager로 옮겨 `{{resolve:secretsmanager:…}}`(월 약 0.4달러) 또는 (b) 배포 스크립트가 SSM 값을 읽어 `NoEcho` 매개변수로 넘김.
+
+### 10-7. IaC 이후 운영 흐름 (2026-12-04, lab-D029)
+**처음 한 번(손)**: 사람용 IAM·`aws login` 권한, SSM 비밀(`origin-verify`·`deploy-key`), 비용 태그 활성화·할당량, GitHub 배포 키 정책, CI·배포 역할, 보존 스택(`base`·`app-<앱>`·`app-<앱>-data`·`app-<앱>-edge`) 첫 배포(이미 있는 자원은 가져오기).
+
+**켜기(버튼 하나, GitHub Actions 수동 실행)**
+1. `cluster` 스택 생성(EKS·노드·실행 템플릿·역할·Pod Identity), 약 20분
+2. `aws eks update-kubeconfig`
+3. `install.sh` → ArgoCD
+4. ArgoCD가 깃에서 자동 배포: LB Controller → ALB(CloudFront 접두사 목록·비밀 헤더) / external-dns → `origin-<앱>` 레코드 / 앱 파드
+5. `/api/health` 확인
+- 첫 클러스터 때만 손으로: 첫 관리자 등록(lab-Q20). 테이블이 보존되므로 이후 불필요.
+
+**끄기(버튼 하나)**
+1. Ingress 삭제 → ALB·DNS 레코드 정리
+2. ALB 0개 확인(남으면 중단)
+3. `cluster` 스택 삭제
+- 남는 것: VPC·엔드포인트·역할(0원), 테이블·ECR(사용량만), S3·CloudFront·인증서(거의 0원, 화면은 열리고 `/api`만 오류 → lab-Q06).
+
+**가끔**
+| 상황 | 할 일 |
+|---|---|
+| 코드 변경 | push → 이미지 CI → ArgoCD 자동 |
+| 앱 추가 | `add-app.sh` → push → 앱 스택 배포(도메인 규칙 lab-Q31) |
+| 앱 삭제 | `remove-app.sh` → push → 앱 스택 삭제 |
+| 비밀 값 교체 | SSM → CloudFront 헤더 → `install.sh` 재실행(손, runbook 4-6 D) |
