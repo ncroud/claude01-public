@@ -33,6 +33,7 @@
 | lab-D026 | **첫 앱 이름은 `lab`, 네임스페이스는 `app-bird-3` 유지**(사용자 2026-12-04): 폴더 `cluster/apps/lab/`, ECR `app-bird-3/lab`, 파드 역할 `app-bird-3-lab`, 태그 `App=lab`. lab-D021의 네임스페이스 규칙 `lab-<앱>`은 기본값이고 앱마다 바꿀 수 있다(AppProject 허용 목록에 추가) | 2026-12-04 |
 | lab-D027 | **ALB 직접 접속을 막고 CloudFront로만 들어오게 한다**(사용자 2026-12-04, lab-Q29): ① ALB 보안 그룹은 CloudFront 원본용 관리형 접두사 목록만 허용(IngressClassParams로 모든 Ingress에 강제, 0.0.0.0/0 규칙 없음) ② CloudFront가 붙이는 비밀 헤더 `X-Origin-Verify`가 맞을 때만 ALB 규칙이 앱으로 보냄(없으면 404). 값은 SSM `/app-bird-3/origin-verify`에만 두고 install.sh가 ApplicationSet에 넣음(Git에 없음). VPC 원본(ALB 내부용)은 클러스터를 다시 만들 때마다 CloudFront 원본을 다시 만들어야 해서 쓰지 않음 | 2026-12-04 |
 | lab-D028 | **비용 태그 키는 `Service`로 통일**(2026-12-04, Claude 실수 정정): 비용 할당 태그로 활성화된 키는 `Service`(runbook 0-2, ECR). runbook 2·3단계와 lab-D023·ALB 태그에 `Project`로 잘못 적었던 것을 `Service=app-bird-3`로 고침. 앱별은 `App=<앱>`(비용 할당 태그로 활성화 필요) | 2026-12-04 |
+| lab-D029 | **자동화 경로: CloudFormation → `install.sh`, 나중에 GitHub Actions로.** 클러스터 켜기 = ① `aws cloudformation deploy`(VPC·EKS·실행 템플릿·노드그룹·Pod Identity, 완료 대기) ② `aws eks update-kubeconfig` ③ `bash install.sh`(ArgoCD 부트스트랩, 이후 깃에서 자동 배포) ④ `/api/health` 확인. 끄기 = Ingress 삭제 → 스택 삭제. 순서: 손으로 만들고 기록 → 템플릿 → CloudShell `up.sh`로 검증 → 같은 스크립트를 GitHub Actions(수동 실행만)로. CI는 ECR용 `app-bird-3-ci`와 분리한 배포 역할(예: `app-bird-3-deploy`) + 템플릿 안 EKS 접근 항목. helm은 클러스터 밖(CloudShell·CI)에서 부트스트랩 때만 쓰고 노드에 두지 않는다(노드는 교체되고, 관리자 권한을 노드에 주지 않기 위해). 관리형 ArgoCD(EKS Capabilities)는 요금·CFN 지원 확인 뒤 대안 | 2026-12-04 |
 
 ## 변경 이력
 | 날짜 | 내용 |
@@ -50,3 +51,5 @@
 | 2026-12-04 | lab-D026 추가(사용자: 첫 앱 이름 lab, 네임스페이스 app-bird-3) |
 | 2026-12-04 | lab-D027 추가(사용자: ALB 직접 접속 차단, CloudFront로만, lab-Q29 확정) |
 | 2026-12-04 | lab-D028 추가(태그 키 Service로 통일, Claude 실수 정정) |
+
+| 2026-12-04 | lab-D029 추가(사용자: CloudFormation→install.sh→GitHub Actions 자동화 경로) |

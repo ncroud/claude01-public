@@ -177,9 +177,11 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 
 **C. 노드 그룹 `app-bird-3-system` (약 5분)**
 1. 클러스터 → 컴퓨팅 → 노드 그룹 추가. 이름 `app-bird-3-system`, 노드 역할 `app-bird-3-eks-node`.
-2. AMI 유형 **Amazon Linux 2023 (ARM64) Standard**, 용량 **온디맨드**, 인스턴스 **c7g.large**, 디스크 20GiB.
-3. 크기: 원하는 1, 최소 1, 최대 3(lab-D023, 관측 7단계에서 2로). 업데이트 최대 사용 불가 1.
-4. 서브넷 2개(2c·2d), 원격 액세스 끔. 태그 `Service=app-bird-3` → 생성. 노드 2개가 **Ready**.
+2. **시작 템플릿 사용** 켬 → `app-bird-3-node`, 버전 최신(lab-Q22: EC2·볼륨에 `Service`·`Env` 태그를 붙이려고. 2026-12-04 만들어 둠).
+3. AMI 유형 **Amazon Linux 2023 (ARM64) Standard**, 용량 **온디맨드**, 인스턴스 **c7g.large**. 디스크는 템플릿을 쓰면 여기서 못 정한다(AMI 기본 20GiB).
+4. 크기: 원하는 1, 최소 1, 최대 3(lab-D023, 관측 7단계에서 2로). 업데이트 최대 사용 불가 1.
+5. 서브넷 2개(2c·2d). 원격 액세스는 템플릿을 쓰면 항목이 없다(키 페어를 템플릿에 넣지 않았으므로 꺼진 상태). 태그 `Service=app-bird-3` → 생성. 노드 1개가 **Ready**.
+6. 확인: EC2 → 인스턴스에서 노드에 `Service=app-bird-3` 태그가 있는지 본다.
 
 **D. Pod Identity 연결**
 - 클러스터 → 액세스 → Pod Identity 연결 생성(3개):
