@@ -14,12 +14,12 @@
 | lab-Q10 | 확정 | lab 설정 덮어쓰기: 화면(주소, 검색엔진 색인 차단)과 백엔드(주소, 테이블 이름)를 어떻게 바꾸나 | 사용자 2026-12-03: **app-bird-3에서 다른 값만 덮어쓰기(A 방식)**. `services/app-bird-3/build/config/lab-overrides.yaml` + `apply_overrides.py`, 화면은 `services/app-bird-3/build/frontend/build.sh`(robots 차단·noindex). app-bird-2 코드·설정 변경 없음 | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q04 | 확정 | 관리형 노드그룹 크기 | 사용자 2026-12-03: **c7g.large 2대**(arm64, 계산형). 앱 파드 CPU 요청 1.5/상한 2·메모리 512Mi가 1대에 1개. t4g(버스트형)는 계산이 크레딧을 소진해 제외. 관측 단계에서 메모리 큰 노드 추가 검토 | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
-| lab-Q06 | 미결정 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일) | lab-D004 | `infra/infrastructure.md` 2장 |
+| lab-Q06 | 이월 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일). 사용자 2026-12-04: 나중에 | lab-D004 | `infra/infrastructure.md` 2장 |
 | lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
 | lab-Q11 | 확정 | `main` 브랜치 보호가 켜져 있나(CI가 매니페스트 태그를 `main`에 직접 커밋할 수 있나) | 켜져 있으면 CI가 태그 변경 PR을 만들거나 CI만 예외 허용. 꺼져 있으면 직접 커밋(`GITHUB_TOKEN` 커밋은 워크플로를 다시 실행하지 않음). 2026-12-04 확인: 이미지 CI 봇이 `main`에 직접 커밋(8a0c793) 성공 → 보호 꺼짐, 직접 커밋 방식 | lab-Q02 | `infra/infrastructure.md` 5장 |
 | lab-Q12 | 확정 | ECR 수명 주기 규칙 | 사용자 2026-12-03: **최근 30개 유지**, 넘으면 오래된 것부터 만료. 정책 파일 `services/app-bird-3/aws/ecr/lifecycle-policy.json`, 지금은 콘솔로 적용하고 템플릿화 때 `lab-base`에 넣음 | lab-D010 | `infra/infrastructure.md` 2-1장 |
 | lab-Q13 | 확정 | 이미지 CI 빌드 캐시 | 사용자 2026-12-03: **의존성 층 분리 + 캐시 저장**. Dockerfile plan/deps/build 단계, `actions/cache`에 BuildKit 로컬 캐시(키 = 의존성 파일 해시). 의존성이 바뀔 때만 다시 만든다. CI에서 캐시 적중 시간은 아직 확인 전(다음 실행) | lab-Q02 | `infra/infrastructure.md` 5장 |
-| lab-Q14 | 미결정 | lab CloudFront가 사용자 IP 헤더(`CloudFront-Viewer-Address`)를 원본에 넘기나 | 상용 calc와 같은 사용자 정의 원본 요청 정책을 `/api/*`에 적용. 빠뜨리면 모든 사용자가 같은 IP로 세져 한도에 걸림. 2단계 | lab-D004 | `services/app-bird-2/infra/infrastructure.md` 2장 |
+| lab-Q14 | 확정 | lab CloudFront가 사용자 IP 헤더(`CloudFront-Viewer-Address`)를 원본에 넘기나 | 상용 calc와 같은 사용자 정의 원본 요청 정책을 `/api/*`에 적용. 빠뜨리면 모든 사용자가 같은 IP로 세져 한도에 걸림. 2026-12-04 확인: `app-bird-3-origin`에 `CloudFront-Viewer-Address` 포함 | lab-D004 | `services/app-bird-2/infra/infrastructure.md` 2장 |
 | lab-Q15 | 미결정 | 사용자 `lab`이 상용 calc CloudFront를 실수로 바꾸지 않게 하나 | IAM으로 막지 못함(`infra/infrastructure.md` 8-2). 2단계에서 배포 ID·태그를 확인하는 절차를 런북에 넣고, 가능하면 태그 조건 거부를 시험 | lab-D013 | `infra/infrastructure.md` 8장 |
 | lab-Q16 | 확정 | 파드·ALB 헬스체크 경로 | `pod/`에 `GET /api/health` 추가(DB 호출 없음, 종료 중 503). 상용에는 없음(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q17 | 확정 | 파드 종료 때 처리 중 요청 보호 | `pod/`에서 SIGTERM 처리: 새 연결 닫기, 대기 작업 취소, 실행 중 계산은 최대 320초 기다림. 매니페스트 종료 유예 330초·preStop 10초(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
