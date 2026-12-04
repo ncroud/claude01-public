@@ -1,7 +1,7 @@
 # 5단계: LB Controller와 external-dns(cluster/platform)가 있어야 동작한다. ArgoCD가 앱과 함께 적용(base에는 넣지 않음, 아래 참고).
 # - 인증서: 규칙의 host(origin-lab.nc2030.com)로 LB Controller가 서울 ACM 인증서를 자동으로 찾는다.
 # - 제한 시간: ALB 유휴 70초 > CloudFront 원본 응답 60초. 대상 빼기 대기 70초(진행 중 동기 계산 최대 약 50초가 끊기지 않게).
-# - 남은 결정(5단계): ALB 보안 그룹을 CloudFront 관리형 접두사 목록만 허용(security-group-prefix-lists, 서울 목록 ID 확인 필요).
+# - 직접 접속 차단(lab-D027): 보안 그룹·ALB 그룹은 IngressClassParams(platform/aws-load-balancer-controller)가, 비밀 헤더 조건은 ApplicationSet이 넣는다(여기엔 없음).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

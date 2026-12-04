@@ -87,6 +87,16 @@ def check_common():
         need(ns and any(fnmatch.fnmatch(ns, p) for p in pats), f"{d}: 네임스페이스 {ns}가 AppProject apps 허용 목록({pats})에 없음")
         need((d / "base/kustomization.yaml").exists(), f"{d}: base/kustomization.yaml 없음")
         need((d / "kustomization.yaml").exists(), f"{d}: kustomization.yaml 없음(ApplicationSet이 앱 폴더를 배포)")
+        a = yaml.safe_load((d / "app.yaml").read_text()) or {}
+        need(isinstance(a.get("ingressServices"), list), f"{d}: app.yaml에 ingressServices 목록 없음(Ingress 없으면 [], lab-D027)")
+        backends = set()
+        for p in sorted((d / "ingress").glob("*.yaml")) if (d / "ingress").exists() else []:
+            for o in load_all(p):
+                for r in (o.get("spec") or {}).get("rules", []):
+                    for hp in (r.get("http") or {}).get("paths", []):
+                        backends.add(hp["backend"]["service"]["name"])
+        need(set(a.get("ingressServices") or []) == backends,
+             f"{d}: app.yaml ingressServices({a.get('ingressServices')})가 Ingress 대상 Service({sorted(backends)})와 다름 → 비밀 헤더 조건 누락 위험")
         for p in sorted((d / "ingress").glob("*.yaml")) if (d / "ingress").exists() else []:
             for i, o in enumerate(load_all(p)):
                 if check_obj(o, f"{p}#{i}"):

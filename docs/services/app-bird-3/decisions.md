@@ -31,6 +31,7 @@
 | lab-D024 | **앱 단위 추가·삭제**(사용자 2026-12-04): 정해진 순서(스택→이미지→폴더 / 폴더→확인→연결 제거→스택)를 `add-app.sh`·`remove-app.sh`로 묶음. 서비스만 내리기와 완전 삭제(data 스택) 구분. ApplicationSet 정리 finalizer, external-dns `sync` + TXT 소유 표시 (10-4) | 2026-12-04 |
 | lab-D025 | **도메인은 앱별 매개변수**(사용자 2026-12-04): 규칙은 미정(lab-Q31). 원본 인증서는 앱 스택이 앱 도메인으로 만듦(25개 넘으면 와일드카드). CloudFront 인증서는 화면 있는 앱의 us-east-1 스택 (10-5) | 2026-12-04 |
 | lab-D026 | **첫 앱 이름은 `lab`, 네임스페이스는 `app-bird-3` 유지**(사용자 2026-12-04): 폴더 `cluster/apps/lab/`, ECR `app-bird-3/lab`, 파드 역할 `app-bird-3-lab`, 태그 `App=lab`. lab-D021의 네임스페이스 규칙 `lab-<앱>`은 기본값이고 앱마다 바꿀 수 있다(AppProject 허용 목록에 추가) | 2026-12-04 |
+| lab-D027 | **ALB 직접 접속을 막고 CloudFront로만 들어오게 한다**(사용자 2026-12-04, lab-Q29): ① ALB 보안 그룹은 CloudFront 원본용 관리형 접두사 목록만 허용(IngressClassParams로 모든 Ingress에 강제, 0.0.0.0/0 규칙 없음) ② CloudFront가 붙이는 비밀 헤더 `X-Origin-Verify`가 맞을 때만 ALB 규칙이 앱으로 보냄(없으면 404). 값은 SSM `/app-bird-3/origin-verify`에만 두고 install.sh가 ApplicationSet에 넣음(Git에 없음). VPC 원본(ALB 내부용)은 클러스터를 다시 만들 때마다 CloudFront 원본을 다시 만들어야 해서 쓰지 않음 | 2026-12-04 |
 
 ## 변경 이력
 | 날짜 | 내용 |
@@ -46,3 +47,4 @@
 | 2026-12-04 | lab-D020 추가(사용자: SSM 읽기 범위 축소, 키는 클러스터 기간에만) |
 | 2026-12-04 | lab-D021~D025 추가(사용자: 다중 앱 구조, IaC 스택·규칙, 비용 규칙, 앱 단위 추가·삭제, 도메인 매개변수) |
 | 2026-12-04 | lab-D026 추가(사용자: 첫 앱 이름 lab, 네임스페이스 app-bird-3) |
+| 2026-12-04 | lab-D027 추가(사용자: ALB 직접 접속 차단, CloudFront로만, lab-Q29 확정) |

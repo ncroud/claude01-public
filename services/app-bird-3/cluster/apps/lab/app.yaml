@@ -1,3 +1,4 @@
 # 앱 등록 정보(ApplicationSet apps가 읽음). 이 파일이 있어야 배포된다.
 name: lab              # 앱 이름 = Application 이름, ECR app-bird-3/lab, 파드 역할 app-bird-3-lab
 namespace: app-bird-3  # 기본 규칙 lab-<앱>의 예외(lab-D026). AppProject apps의 허용 목록에 있어야 함
+ingressServices: [api]   # Ingress가 가리키는 Service. 여기에 CloudFront 비밀 헤더 조건이 붙는다(lab-D027). Ingress가 없으면 []

@@ -15,3 +15,17 @@ serviceAccount:
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 256Mi }
+# 직접 접속 차단(lab-Q29 → lab-D027): 이 IngressClass(alb)의 모든 Ingress에 강제 적용한다(앱이 빠뜨릴 수 없음).
+#   group: 모든 앱이 ALB 하나를 공유(lab-D021).
+#   prefixListsIDs: ALB 보안 그룹은 CloudFront 원본용 관리형 접두사 목록(com.amazonaws.global.cloudfront.origin-facing, 서울)만 허용.
+#     이 값이 있으면 컨트롤러가 0.0.0.0/0 규칙을 만들지 않는다(v3.7.1 model_builder.go 확인).
+#     ID는 리전별 AWS 공용 값(계정 값 아님). 5단계 전에 runbook 4-6장 명령으로 확인한다.
+#   이것만으로는 남의 CloudFront도 들어올 수 있어, 비밀 헤더 확인을 앱 Ingress 규칙에 더한다(appset-apps.yaml, 값은 SSM).
+ingressClassParams:
+  create: true
+  spec:
+    group:
+      name: app-bird-3
+    prefixListsIDs:
+      - pl-22a6434b   # 확인 필요(runbook 4-6)
+

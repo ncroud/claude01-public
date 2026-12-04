@@ -1,5 +1,8 @@
 # 앱 자동 등록(lab-D021, D024): cluster/apps/<앱>/app.yaml 이 있으면 Application <앱>을 만든다.
 #   <앱>/kustomization.yaml(base + ingress)을 배포. 폴더를 지우면 Application과 그 자원(파드·Ingress)도 지운다(finalizer). ALB 규칙·DNS는 컨트롤러가 정리.
+# 직접 접속 차단(lab-D027): app.yaml의 ingressServices(Ingress가 가리키는 Service 이름)마다 ALB 규칙에
+#   "CloudFront가 붙인 비밀 헤더 X-Origin-Verify가 맞을 때만" 조건을 더한다. 헤더가 없으면 ALB 기본 응답 404.
+#   값은 Git에 없다: install.sh가 SSM /app-bird-3/origin-verify에서 읽어 __ORIGIN_SECRET__에 넣는다.
 # 이미지: 태그는 Git(base/kustomization.yaml, 이미지 CI가 커밋), 레지스트리 주소는 __REGISTRY__를 install.sh가 넣는다(Git에 계정 ID 없음).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -15,6 +18,22 @@ spec:
         revision: main
         files:
           - path: services/app-bird-3/cluster/apps/*/app.yaml
+  templatePatch: |
+    {{- if .ingressServices }}
+    spec:
+      source:
+        kustomize:
+          patches:
+            - target: { kind: Ingress }
+              patch: |-
+                {{- range .ingressServices }}
+                - op: add
+                  path: /metadata/annotations/alb.ingress.kubernetes.io~1conditions.{{ . }}
+                  value: '[{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["__ORIGIN_SECRET__"]}}]'
+                {{- end }}
+    {{- else }}
+    {}
+    {{- end }}
   template:
     metadata:
       name: '{{ .name }}'

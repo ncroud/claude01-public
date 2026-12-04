@@ -225,6 +225,29 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 3. 자동 배포 확인(prd V5): 이미지 CI 수동 실행 → main 태그 커밋 → 약 2분 뒤 새 파드.
 4. 상태 보기(CloudShell): `kubectl -n argocd get applications`, `kubectl -n argocd describe application lab`. 화면은 사용자 PC에서 port-forward(lab-D017, PC 자격 증명은 lab-Q30).
 
+## 4-6. 5단계 준비: ALB 직접 접속 차단 (lab-D027, 클러스터 없이 미리)
+파일: `services/app-bird-3/cluster/platform/aws-load-balancer-controller/values.yaml`(접두사 목록), `cluster/argocd/appset-apps.yaml`(비밀 헤더 조건).
+
+**A. CloudFront 접두사 목록 ID 확인 (사용자 `lab`, CloudShell, 한 번)**
+```
+aws ec2 describe-managed-prefix-lists --region ap-northeast-2 --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing --query 'PrefixLists[].[PrefixListId,MaxEntries]' --output text
+```
+- 결과 ID가 `values.yaml`의 `prefixListsIDs`(`pl-22a6434b`)와 같은지 알려 준다. 다르면 Claude가 고친다.
+- 보안 그룹 규칙 한도: 이 목록은 규칙 약 55개 몫을 쓴다(기본 한도 60, 포트 443 하나라 충분).
+
+**B. 비밀 헤더 값 만들기 (사용자 `lab`, 한 번)**
+1. CloudShell: `openssl rand -hex 24` → 48자 값(화면에만, 어디에도 붙여 넣지 않음)
+2. Systems Manager → Parameter Store → 파라미터 생성: 이름 `/app-bird-3/origin-verify`, 표준, **SecureString**, 값 = 위 값, 태그 `Project=app-bird-3`.
+
+**C. CloudFront가 헤더를 붙이게 (사용자, 콘솔, 한 번)**
+- CloudFront → `app-bird-3-lab` → 원본 → `origin-lab.nc2030.com` 편집 → 사용자 정의 헤더 추가: 이름 `X-Origin-Verify`, 값 = B의 값 → 저장(배포 약 5분).
+- 클러스터가 없을 때 넣어 둬도 영향 없다(원본 ALB가 없으면 `/api`는 어차피 실패).
+
+**D. 5단계 뒤 확인**
+1. CloudFront로: `curl -s https://lab.nc2030.com/api/health` → 정상
+2. ALB 직접: `curl -sk --max-time 5 https://<ALB DNS 이름>/api/health` → **시간 초과**(보안 그룹이 막음)
+3. 값 바꾸기(유출 의심 시): SSM 값 변경 → CloudFront 헤더 변경 → `bash install.sh` 다시 실행(ApplicationSet 갱신). 바꾸는 몇 분 동안 `/api`가 404일 수 있다.
+
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
 

@@ -22,6 +22,7 @@ cat > "$d/app.yaml" <<Y
 # 앱 등록 정보(ApplicationSet apps가 읽음). 이 파일이 있어야 배포된다.
 name: $app
 namespace: $ns
+ingressServices: [$( [ -n "$host" ] && echo "$app" )]   # Ingress가 가리키는 Service(비밀 헤더 조건, lab-D027)
 Y
 cat > "$d/base/01-namespace.yaml" <<Y
 apiVersion: v1

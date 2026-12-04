@@ -31,7 +31,11 @@ unset key
 echo "▶ 프로젝트와 ApplicationSet(레지스트리 주소는 지금 계정에서 계산)"
 reg="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
 kubectl apply -f "$here/projects.yaml"
-sed "s|__REGISTRY__|$reg|" "$here/appset-apps.yaml" | kubectl apply -f -
+origin=$(aws ssm get-parameter --name /app-bird-3/origin-verify --with-decryption --query Parameter.Value --output text) \
+  || { echo "중단: SSM /app-bird-3/origin-verify 없음(runbook 4-6)" >&2; exit 1; }
+[[ $origin =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "중단: origin-verify 값 형식(영문·숫자 32자 이상)" >&2; exit 1; }
+sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRET__|$origin|" "$here/appset-apps.yaml" | kubectl apply -f -
+unset origin
 kubectl apply -f "$here/appset-platform.yaml"
 
 echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"
