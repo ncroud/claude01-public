@@ -367,12 +367,13 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 **처음 한 번(손)**: 사람용 IAM·`aws login` 권한, SSM 비밀(`origin-verify`·`deploy-key`), 비용 태그 활성화·할당량, GitHub 배포 키 정책, CI·배포 역할, 보존 스택(`base`·`app-<앱>`·`app-<앱>-data`·`app-<앱>-edge`) 첫 배포(이미 있는 자원은 가져오기).
 
 **켜기(버튼 하나, GitHub Actions 수동 실행)**
+0. 보존 스택 배포(없는 것만 생성, 테이블 포함) → `check-keep.sh pre`(비밀·사람 권한이 없으면 중단) → 관리자 항목이 없으면 SSM `/app-bird-3/lab/admin`으로 등록(lab-D030)
 1. `cluster` 스택 생성(EKS·노드·실행 템플릿·역할·Pod Identity), 약 20분
 2. `aws eks update-kubeconfig`
 3. `install.sh` → ArgoCD
 4. ArgoCD가 깃에서 자동 배포: LB Controller → ALB(CloudFront 접두사 목록·비밀 헤더) / external-dns → `origin-<앱>` 레코드 / 앱 파드
 5. `/api/health` 확인
-- 첫 클러스터 때만 손으로: 첫 관리자 등록(lab-Q20). 테이블이 보존되므로 이후 불필요.
+- 첫 클러스터 때만 손으로: 첫 관리자 등록(lab-Q20) + 해시를 SSM에 보관. 이후 테이블이 없어져도 자동 복구(lab-D030).
 
 **끄기(버튼 하나)**
 1. Ingress 삭제 → ALB·DNS 레코드 정리
