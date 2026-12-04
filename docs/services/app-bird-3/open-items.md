@@ -25,7 +25,7 @@
 | lab-Q17 | 확정 | 파드 종료 때 처리 중 요청 보호 | `pod/`에서 SIGTERM 처리: 새 연결 닫기, 대기 작업 취소, 실행 중 계산은 최대 320초 기다림. 매니페스트 종료 유예 330초·preStop 10초(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q18 | 확정 | 계산 중 파드가 죽으면 작업이 running에 멈추는 문제 | `pod/`에서 작업 조회 때 기준 시간을 넘은 queued·running을 실패(`interrupted`)로 바꾼다. **lab-D015(SQS)로 대체 예정**: 다른 파드가 이어받음(lab-Q26)(lab-D014, 사용자 결정 2026-12-03) | lab-D001 | `infra/infrastructure.md` 4장 |
 | lab-Q19 | 부분확정 | 앱의 비용 보호(하루 상한, 1단계 일시 중지)가 파드에서 맞게 동작하나 | 자동 차단(`guard.stopStage`)은 lab에서 `off`(lab 덮어쓰기). 하루 계산 상한(`limits.dailyGbSeconds` 5000)은 그대로 둔다: 파드도 계산 시간 × 1GB로 세므로 하루 약 80분 계산에서 멈춘다. 실습에서 걸리면 그때 올린다. 4단계에서 확인 | lab-D001 | `services/app-bird-2/infra/infrastructure.md` 6장 |
-| lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 4단계 전 | lab-D007 | `infra/infrastructure.md` 2-1장 |
+| lab-Q20 | 미결정 | lab DynamoDB 테이블과 첫 관리자 | 이름은 `app-bird-3-`로 시작(IAM), 키 `pk`·`sk`, TTL 속성 `expiresAt`, `lab-base`에 Retain. 첫 관리자는 `services/app-bird-2/scripts/admin-set.py`로 이 테이블에 등록. 사용자 2026-12-04: 테이블은 있음, 첫 관리자는 **클러스터 날 앱 확인 뒤** 등록 | lab-D007 | `infra/infrastructure.md` 2-1장 |
 | lab-Q21 | 확인대기 | arm64 이미지가 실제 노드에서 도나 | 이 세션은 x86이라 빌드만 확인. 3~4단계에서 Graviton 노드로 확인 | lab-D005 | `infra/infrastructure.md` 4장 |
 | lab-Q22 | 미결정 | 노드그룹 EC2·ALB에 `Service` 태그가 붙나 | 자동으로 붙지 않아 태그 예산에서 빠짐. 노드 실행 템플릿과 LB Controller 기본 태그에 `Service=app-bird-3` 지정 | lab-D013 | `infra/runbook.md` 0-2장 |
 | lab-Q23 | 확정 | 파드 안 계산 동시 실행 제한 | `pod/`에서 동기 `POD_MAX_SYNC`(기본 1, 넘으면 즉시 503), 비동기 `POD_MAX_JOBS`(기본 1) + 대기 `POD_MAX_QUEUE`(기본 3, 넘으면 503). 계산 하나가 코어 1개·최대 약 150MB(측정)라 파드 CPU 요청 1.5/상한 2, 메모리 512Mi, 노드 c7g.large에 1개(lab-D014, 사용자 결정 2026-12-03: 1+1+대기 3) | lab-D001 | `infra/infrastructure.md` 4장 |
@@ -35,8 +35,8 @@
 | lab-Q27 | 확정 | 이미지가 바뀌면 자동 배포하는 방식 | **A로 확정(사용자 2026-12-04)**: 이미지 CI가 ECR push 뒤 매니페스트 태그를 Git에 커밋 → ArgoCD 자동 동기화(Git이 기준, 되돌리기 = Git 되돌리기, CI는 클러스터 권한 없음). B: ArgoCD Image Updater가 ECR을 보고 반영(Git 커밋 없이도 가능하나 Git과 실제가 달라질 수 있음). 공통: 레지스트리 주소(계정 ID)는 Git에 적지 않고 ArgoCD Application의 kustomize images로 넣음. 함께 정할 것: 이미지 CI 자동(`LAB_IMAGE_AUTO`)을 켤지 | lab-D016 | `infra/infrastructure.md` 5장 |
 | lab-Q28 | 확정(방향) | ArgoCD 화면을 서브도메인으로 열지 | **클러스터 완성 후 서브도메인(예: `argocd-lab.nc2030.com`)으로 연다**(사용자 2026-12-04). 그때까지는 port-forward. 이름·연결 방식(ALB 직접 또는 CloudFront)·접근 제한은 그때 정한다. 공개하면 접근 제한(CloudFront Function IP 허용 등)을 함께 둔다. 같은 도메인 하위 경로(`/argocd`)는 앱과 같은 출처라 제외 | lab-D017 | `infra/runbook.md` 4-5장 |
 | lab-Q29 | 확정 | `origin-lab`(ALB)으로 CloudFront를 거치지 않고 직접 들어오는 것을 막는 방법(5단계) | **lab-D027**: 관리형 접두사 목록 + 비밀 헤더(사용자 2026-12-04) | lab-D027 | `infra/runbook.md` 4-6장 |
-| lab-Q30 | 미결정 | port-forward용 사용자 PC 접속 자격 증명(lab-D017) | 사용자 `lab`은 정책상 액세스 키를 스스로 만들 수 없다. 루트가 그날 쓸 키를 만들고 끝나면 지우거나, 다른 방식(IAM Identity Center 등)을 정한다 | lab-D017 | `services/app-bird-3/aws/iam/lab-operators-policy.json` |
-| lab-Q31 | 미결정 | 도메인 이름 규칙(사용자 주소·원본 주소) | 앱별 매개변수라 언제 정해도 구조는 그대로(lab-D025). 후보: `<앱>.lab.nc2030.com` / `<앱>.origin-lab.nc2030.com`, 기존 calc 주소 유지 여부 | lab-D025 | `infra/infrastructure.md` 10-5 |
+| lab-Q30 | 확정 | port-forward용 사용자 PC 접속 자격 증명(lab-D017) | 사용자 `lab`은 정책상 액세스 키를 스스로 만들 수 없다. 루트가 그날 쓸 키를 만들고 끝나면 지우거나, 다른 방식(IAM Identity Center 등)을 정한다. **사용자 2026-12-04: IAM Identity Center**(PC에 고정 키 없이 임시 자격 증명, `aws sso login`) | lab-D017 | `services/app-bird-3/aws/iam/lab-operators-policy.json` |
+| lab-Q31 | 이월 | 도메인 이름 규칙(사용자 주소·원본 주소) | 앱별 매개변수라 언제 정해도 구조는 그대로(lab-D025). 후보: `<앱>.lab.nc2030.com` / `<앱>.origin-lab.nc2030.com`, 기존 calc 주소 유지 여부. 사용자 2026-12-04: 두 번째 앱 추가 때 정한다 | lab-D025 | `infra/infrastructure.md` 10-5 |
 
 ## B. 확인할 사실
 - [ ] 서울 리전 단가(EKS, c7g.large, ALB, 공인 IPv4, CloudFront 한국 전송)
