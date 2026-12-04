@@ -96,7 +96,7 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 앱마다 다름 | 데이터 저장소, 파드 IAM 권한 | `needs`에 따라 스택에 추가 |
 
 app-bird-2를 가져올 때:
-- **이미지**: `services/app-bird-3/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), **14.98MB**(ECR, 첫 CI 빌드 2026-12-03). OCI 라벨로 출처와 커밋(`org.opencontainers.image.revision`)을 남긴다. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
+- **이미지**: `services/app-bird-3/build/image/Dockerfile`(ignore는 옆의 `Dockerfile.dockerignore`). 포장 방법은 app-bird-3에, 앱 소스는 빌드 컨텍스트 `services/app-bird-2`에 둔다. 앱을 바꾸면 워크플로의 `APP_DIR`과 경로 필터만 바꾼다. `Dockerfile`만 바뀌면 상용 배포는 돌지 않는다. 빌드 단계는 빌드하는 컴퓨터 아키텍처에서 돌고 대상(arm64·amd64)으로 교차 컴파일한다. 실행 이미지는 distroless(nonroot), **14.98MB**(ECR, 첫 CI 빌드 2026-12-03). OCI 라벨로 출처와 커밋(`org.opencontainers.image.revision`)을 남긴다. 같은 코드의 Lambda zip 배포(상용 calc)와는 상관없다.
   ```
   cd services/app-bird-2
   docker buildx build --platform linux/arm64 --build-arg COMMIT=$(git rev-parse --short HEAD) -t app-bird-2-api .
@@ -133,14 +133,14 @@ app-bird-2를 가져올 때:
   | 7단계 이후 | ArgoCD(약 1GB), Prometheus·Loki·Grafana(합쳐 수 GB)는 4GB 노드에 빠듯하다. 관측용 `m7g.large`(8GB) 1대를 더하거나 8단계 Karpenter가 고르게 한다 |
   - `t4g`(버스트형)는 쓰지 않는다: 계산이 CPU를 계속 쓰면 크레딧이 바닥나 기본 성능(20%대)으로 묶이거나, 무제한 모드면 추가 요금이 붙는다.
   - 파드 동시 수를 바꾸면 이 표를 같이 고친다(계산 하나 = 코어 1개, 최대 약 150MB).
-- **설정(lab 덮어쓰기, 사용자 2026-12-03)**: app-bird-2 설정을 복사하지 않고 **lab에서 다른 값만** `services/app-bird-3/config/lab-overrides.yaml`에 적는다. `services/app-bird-3/config/apply_overrides.py`가 설정 도구가 만든 `settings.json`(과 브라우저용 `config.json`)에 그 값만 덮어쓴다. 없는 경로나 형식이 다른 값이면 멈춘다(오타 방지). 화면과 백엔드가 같은 파일을 쓴다.
+- **설정(lab 덮어쓰기, 사용자 2026-12-03)**: app-bird-2 설정을 복사하지 않고 **lab에서 다른 값만** `services/app-bird-3/build/config/lab-overrides.yaml`에 적는다. `services/app-bird-3/build/config/apply_overrides.py`가 설정 도구가 만든 `settings.json`(과 브라우저용 `config.json`)에 그 값만 덮어쓴다. 없는 경로나 형식이 다른 값이면 멈춘다(오타 방지). 화면과 백엔드가 같은 파일을 쓴다.
   | 값 | 상용 | lab | 이유 |
   |---|---|---|---|
   | `service.origin` | `https://calc.nc2030.com` | `https://lab.nc2030.com` | 대표 주소·sitemap, 로그인 출처 확인 |
   | `service.tableName` | `prod-app-bird-2-data` | `app-bird-3-data` | lab DynamoDB(IAM 이름 규칙) |
   | `guard.stopStage` | `cloudfront` | `off` | 자동 차단이 Lambda 요청 수 기준이고 CloudFront 차단은 상용 배포용 |
   | `seo.siteName` | `calc.nc2030.com 수학 도구` | `lab.nc2030.com 수학 도구(실습)` | 검색·공유 미리보기 이름 |
-  - 화면: `services/app-bird-3/frontend/build.sh`가 준비(설정 생성) → 덮어쓰기 → app-bird-2 `package.json` build의 나머지 단계 순서로 빌드한다(그대로 `npm run build`를 쓰면 처음에 설정을 다시 만들어 덮어쓴 값이 사라진다). 그 뒤 robots.txt `Disallow: /`, sitemap 제거, 상용 사이트 소유 확인 파일(google·naver) 제거, 모든 화면에 `noindex`. 상용 주소(URL 형태)가 남으면 멈춘다. 화면 위 로고 글자와 아래 저작권 줄의 `calc.nc2030.com`은 app-bird-2 코드(`App.tsx`)에 고정된 글자라 남는다.
+  - 화면: `services/app-bird-3/build/frontend/build.sh`가 준비(설정 생성) → 덮어쓰기 → app-bird-2 `package.json` build의 나머지 단계 순서로 빌드한다(그대로 `npm run build`를 쓰면 처음에 설정을 다시 만들어 덮어쓴 값이 사라진다). 그 뒤 robots.txt `Disallow: /`, sitemap 제거, 상용 사이트 소유 확인 파일(google·naver) 제거, 모든 화면에 `noindex`. 상용 주소(URL 형태)가 남으면 멈춘다. 화면 위 로고 글자와 아래 저작권 줄의 `calc.nc2030.com`은 app-bird-2 코드(`App.tsx`)에 고정된 글자라 남는다.
   - 백엔드(4단계): 이미지 안 `/app/settings.json`은 상용 기본값이다. 같은 덮어쓰기를 적용한 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다.
   - 확인(2026-12-03, 로컬): lab 화면 빌드 성공(11초, npm ci 뒤), 주소 24곳 모두 lab, 화면 8개 noindex. 덮어쓰기 오류 검사(없는 키, 형식 다름) 동작.
   - 덮어쓴 값은 설정 도구의 범위 검사를 거치지 않는다. 값이 허용 범위 밖이면 앱이 시작할 때 실패한다.
@@ -209,8 +209,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 인프라 변경 → 사람이 멱등 스크립트 실행(처음엔 수동, lab-Q05)
 ```
 - 워크플로는 `.github/workflows/` 바로 아래에만 둘 수 있어(하위 폴더 불가) 서비스는 파일 이름 앞부분으로 나눈다(`.github/workflows/README.md`).
-- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. **기본 자동**(사용자 2026-12-03): 파드용 코드가 따로 있으므로(lab-D014) 코드가 바뀌면 이미지도 만든다. 끄기는 저장소 변수 `LAB_IMAGE_AUTO=false`, 수동 실행은 언제나 가능, CI 역할 시크릿이 없으면 건너뜀(`infra/runbook.md` 0-3장). 상용 `backend/`가 바뀌어도 `pod/`가 그 라이브러리를 쓰므로 빌드한다(실행 1회 약 10~15분, GitHub Actions 사용 시간). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). **빌드 캐시**(lab-Q13): Dockerfile을 plan → deps → build 단계로 나눠 의존 크레이트 층을 따로 두고(cargo-chef와 같은 방식), BuildKit 캐시를 `actions/cache`(키 = `Cargo.lock`·`Cargo.toml`·toolchain·Dockerfile 해시)에 저장한다. 의존성이 같으면 deps 층을 캐시에서 쓰고 우리 크레이트만 빌드한다. 로컬 측정(x86, 교차 컴파일 없음): deps 158초, 앱 26초. 첫 CI 실행은 캐시 없이 약 6분.
-- **배포 태그 커밋**(lab-D016 방식 A, 2026-12-04): 이미지 워크플로의 `deploy-tag` 작업이 이미지 준비 뒤 `services/app-bird-3/k8s/base/kustomization.yaml`의 `newTag`를 커밋 7자리로 바꿔 **main에 직접 커밋**한다(`set-tag.py`: 같은 태그면 그대로, 이미 더 새 커밋 태그면 그대로, push가 겹치면 최대 4번 다시 시도). 레지스트리 주소(계정 ID)는 Git에 없고 ArgoCD Application·`tmp-apply.sh`가 넣는다. GITHUB_TOKEN으로 push해 다른 워크플로를 다시 부르지 않는다. main 보호 규칙(lab-Q11)을 켜면 이 작업을 예외로 둬야 한다.
+- 이미지 워크플로: `.github/workflows/app-bird-3-image.yml`. **기본 자동**(사용자 2026-12-03): 파드용 코드가 따로 있으므로(lab-D014) 코드가 바뀌면 이미지도 만든다. 끄기는 저장소 변수 `LAB_IMAGE_AUTO=false`, 수동 실행은 언제나 가능, CI 역할 시크릿이 없으면 건너뜀(`infra/runbook.md` 0-3장). 상용 `backend/`가 바뀌어도 `pod/`가 그 라이브러리를 쓰므로 빌드한다(실행 1회 약 10~15분, GitHub Actions 사용 시간). 자동이면 `main`에서 앱 코드(백엔드·설정)나 `services/app-bird-3/build/image/`가 바뀔 때, 수동이면 실행할 때 arm64 이미지를 x86 실행기에서 교차 컴파일해 ECR에 push한다. 태그는 커밋 7자리, 이미 있으면 건너뛴다(태그 변경 불가). 역할 `app-bird-3-ci`는 ECR push만 할 수 있다(`infra/runbook.md` 0-3장). **빌드 캐시**(lab-Q13): Dockerfile을 plan → deps → build 단계로 나눠 의존 크레이트 층을 따로 두고(cargo-chef와 같은 방식), BuildKit 캐시를 `actions/cache`(키 = `Cargo.lock`·`Cargo.toml`·toolchain·Dockerfile 해시)에 저장한다. 의존성이 같으면 deps 층을 캐시에서 쓰고 우리 크레이트만 빌드한다. 로컬 측정(x86, 교차 컴파일 없음): deps 158초, 앱 26초. 첫 CI 실행은 캐시 없이 약 6분.
+- **배포 태그 커밋**(lab-D016 방식 A, 2026-12-04): 이미지 워크플로의 `deploy-tag` 작업이 이미지 준비 뒤 `services/app-bird-3/cluster/app/base/kustomization.yaml`의 `newTag`를 커밋 7자리로 바꿔 **main에 직접 커밋**한다(`set-tag.py`: 같은 태그면 그대로, 이미 더 새 커밋 태그면 그대로, push가 겹치면 최대 4번 다시 시도). 레지스트리 주소(계정 ID)는 Git에 없고 ArgoCD Application·`tmp-apply.sh`가 넣는다. GITHUB_TOKEN으로 push해 다른 워크플로를 다시 부르지 않는다. main 보호 규칙(lab-Q11)을 켜면 이 작업을 예외로 둬야 한다.
 - CI는 클러스터에 접속하지 않는다(GitOps pull). 클러스터가 꺼져 있어도 CI는 돌고, 다음 생성 때 ArgoCD가 최신 상태를 적용한다.
 - 상용 app-bird-2 CI는 그대로 둔다. lab 빌드 연결 방식은 lab-Q02.
 
@@ -241,7 +241,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 
 ## 8. 계정과 권한
 - 관리 계정(app-bird-2와 같음). `stock`(Lightsail)과 그 레코드는 건드리지 않는다.
-- **사람**: IAM 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`(`services/app-bird-3/infra/iam/lab-operators-policy.json`). 루트가 한 번 만든다(`infra/runbook.md` 0-1장). app-bird-2의 `calc`와 같은 방식이고, 사용자를 나눠 상용 calc 자원을 실수로 바꾸는 일을 줄인다.
+- **사람**: IAM 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`(`services/app-bird-3/aws/iam/lab-operators-policy.json`). 루트가 한 번 만든다(`infra/runbook.md` 0-1장). app-bird-2의 `calc`와 같은 방식이고, 사용자를 나눠 상용 calc 자원을 실수로 바꾸는 일을 줄인다.
 - **CI**: OIDC 역할 `app-bird-3-ci`(ECR push, S3 업로드만). 기존 GitHub OIDC 공급자를 쓰고, 없으면 루트가 만든다.
 - **파드**: Pod Identity로 파드별 역할(앱, LB Controller, external-dns, Loki, Grafana, Karpenter). `lab-cluster` 스택이 만든다.
 - **kubectl 접속**: EKS 접근 항목(access entry)으로 사용자 `lab`에 클러스터 관리자를 준다. 템플릿에 적어 재생성 때도 같게 한다.

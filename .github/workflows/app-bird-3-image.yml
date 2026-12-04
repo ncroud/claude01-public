@@ -17,7 +17,7 @@ on:
       - services/app-bird-2/config/**
       - services/app-bird-2/service.yaml
       - services/app-bird-2/pod/**
-      - services/app-bird-3/image/**
+      - services/app-bird-3/build/image/**
       - .github/workflows/app-bird-3-image.yml
   workflow_dispatch:
 permissions:
@@ -52,7 +52,7 @@ jobs:
       ECR_REPO: app-bird-3/api
       PLATFORM: linux/arm64
       # 포장 방법(app-bird-3)과 앱 소스를 나눈다. 앱을 바꾸면 APP_DIR과 위 paths만 바꾼다
-      DOCKERFILE: services/app-bird-3/image/Dockerfile
+      DOCKERFILE: services/app-bird-3/build/image/Dockerfile
       APP_DIR: services/app-bird-2
       # BuildKit 버전 고정(태그 + 다이제스트). buildx 기본값은 떠 있는 buildx-stable-1
       BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
@@ -85,7 +85,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/buildcache
-          key: app-bird-3-image-${{ env.PLATFORM }}-${{ hashFiles('services/app-bird-2/backend/Cargo.lock', 'services/app-bird-2/pod/Cargo.lock', 'services/app-bird-2/backend/**/Cargo.toml', 'services/app-bird-2/pod/Cargo.toml', 'services/app-bird-2/*/rust-toolchain.toml', 'services/app-bird-3/image/Dockerfile') }}
+          key: app-bird-3-image-${{ env.PLATFORM }}-${{ hashFiles('services/app-bird-2/backend/Cargo.lock', 'services/app-bird-2/pod/Cargo.lock', 'services/app-bird-2/backend/**/Cargo.toml', 'services/app-bird-2/pod/Cargo.toml', 'services/app-bird-2/*/rust-toolchain.toml', 'services/app-bird-3/build/image/Dockerfile') }}
           restore-keys: |
             app-bird-3-image-${{ env.PLATFORM }}-
       - name: ECR 로그인
@@ -111,7 +111,7 @@ jobs:
           aws ecr describe-images --repository-name "$ECR_REPO" --image-ids imageTag="${{ steps.meta.outputs.tag }}" \
             --query 'imageDetails[0].{tag:imageTags[0],bytes:imageSizeInBytes,pushed:imagePushedAt,digest:imageDigest}' --output table
           echo "### 이미지: \`${{ steps.meta.outputs.image }}\`" >> "$GITHUB_STEP_SUMMARY"
-  # 매니페스트 태그 커밋(lab-D016 방식 A): services/app-bird-3/k8s/base/kustomization.yaml의 newTag를 이 커밋 7자리로.
+  # 매니페스트 태그 커밋(lab-D016 방식 A): services/app-bird-3/cluster/app/base/kustomization.yaml의 newTag를 이 커밋 7자리로.
   # 이미 같은 태그거나, 더 새 커밋의 태그가 이미 있으면 커밋하지 않는다(set-tag.py).
   deploy-tag:
     needs: image
@@ -134,7 +134,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for try in 1 2 3 4; do
             git fetch -q origin main && git reset -q --hard origin/main
-            result=$(python3 services/app-bird-3/k8s/set-tag.py "$TAG" | tee /dev/stderr | tail -1)
+            result=$(python3 services/app-bird-3/cluster/tools/set-tag.py "$TAG" | tee /dev/stderr | tail -1)
             if [ "$result" != changed ]; then
               echo "### 매니페스트 태그: 바꾸지 않음 ($result)" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi

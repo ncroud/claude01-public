@@ -1,4 +1,4 @@
-# 앱 배포(lab-D016 방식 A): main의 services/app-bird-3/k8s/base를 보고 자동 반영한다.
+# 앱 배포(lab-D016 방식 A): main의 services/app-bird-3/cluster/app/base를 보고 자동 반영한다.
 # 이미지 태그는 Git(kustomization.yaml, 이미지 CI가 커밋), 레지스트리 주소는 아래 __REGISTRY__를 install.sh가 계정에서 계산해 넣는다(Git에 계정 ID 없음).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: git@github.com:ncroud/claude01.git
     targetRevision: main
-    path: services/app-bird-3/k8s/base
+    path: services/app-bird-3/cluster/app/base
     kustomize:
       images:
         - app-bird-3/api=__REGISTRY__/app-bird-3/api

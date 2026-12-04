@@ -17,7 +17,7 @@
 | 11 | 노드 종류 | t4g.medium 2대(제안) | c7g.large 2대, 앱 파드 CPU 요청 1.5/상한 2 | 사용자 2026-12-03 |
 | 12 | ECR 보관 개수 | 20개(제안) | 30개 | 사용자 2026-12-03 |
 | 13 | lab 설정 바꾸는 방법 | (미정) 설정 복사 또는 app-bird-2 도구 수정 | app-bird-3에 다른 값만 적고 빌드 때 덮어쓰기(A) | 사용자 2026-12-03 |
-| 7 | Dockerfile 위치 | `services/app-bird-2/Dockerfile` | `services/app-bird-3/image/Dockerfile`(포장 방법과 앱 소스 분리) | 사용자 2026-12-03 |
+| 7 | Dockerfile 위치 | `services/app-bird-2/Dockerfile` | `services/app-bird-3/build/image/Dockerfile`(포장 방법과 앱 소스 분리) | 사용자 2026-12-03 |
 
 ## 4. 질문(lab-Q) 항목별 출처·비고
 | ID | 주제 | 출처·비고 |

@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-KUST = pathlib.Path(__file__).resolve().parent / "base" / "kustomization.yaml"
+KUST = pathlib.Path(__file__).resolve().parent.parent / "app" / "base" / "kustomization.yaml"
 PAT = re.compile(r'(- name: app-bird-3/api\n\s+newTag: ")([0-9a-f]{7,40})(")')
 
 

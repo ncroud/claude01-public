@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # lab 화면 빌드: app-bird-2 화면을 lab 설정으로 빌드하고 검색엔진 색인을 막는다.
 # (docs/services/app-bird-3/infra/infrastructure.md 4장 "설정")
-#   사용: services/app-bird-3/frontend/build.sh      → 결과 services/app-bird-2/frontend/dist
+#   사용: services/app-bird-3/build/frontend/build.sh      → 결과 services/app-bird-2/frontend/dist
 #   먼저 화면 폴더에서 npm ci. app-bird-2 코드·설정은 바꾸지 않는다.
 # app-bird-2의 npm run build는 처음에 설정을 다시 만들므로(prepare.mjs) 그대로 쓰면 덮어쓴 값이 사라진다.
 # 그래서 준비 → lab 값 덮어쓰기 → package.json build의 나머지 단계 순서로 돌린다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-repo="$(cd "$here/../../.." && pwd)"
+repo="$(cd "$here/../../../.." && pwd)"
 app="${APP_DIR:-services/app-bird-2}"
 fe="$repo/$app/frontend"
 cd "$fe"
@@ -19,7 +19,7 @@ cp .gen/config.json public/config.json
 prefix='node scripts/prepare.mjs && '
 rest="$(node -e '
   const s = require("./package.json").scripts.build, p = process.argv[1];
-  if (!s.startsWith(p)) { console.error("app-bird-2 build 스크립트 형식이 바뀜(services/app-bird-3/frontend/build.sh 확인): " + s); process.exit(1); }
+  if (!s.startsWith(p)) { console.error("app-bird-2 build 스크립트 형식이 바뀜(services/app-bird-3/build/frontend/build.sh 확인): " + s); process.exit(1); }
   console.log(s.slice(p.length));' "$prefix")"
 PATH="$fe/node_modules/.bin:$PATH" bash -c "$rest"
 

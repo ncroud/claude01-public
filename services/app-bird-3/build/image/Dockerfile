@@ -3,7 +3,7 @@
 # 동시 실행 제한·정상 종료·멈춘 작업 정리·/api/health를 더한다. 상용 Lambda(backend/api 실행 파일)와 상관없다.
 #
 # 앱 소스(빌드 컨텍스트)는 services/app-bird-2, 이 파일은 포장 방법만. ignore는 옆의 Dockerfile.dockerignore
-# 빌드(저장소 루트에서):  docker buildx build --platform linux/arm64 -f services/app-bird-3/image/Dockerfile -t app-bird-2-api services/app-bird-2
+# 빌드(저장소 루트에서):  docker buildx build --platform linux/arm64 -f services/app-bird-3/build/image/Dockerfile -t app-bird-2-api services/app-bird-2
 # 실행:  docker run -p 8080:8080 -e AWS_REGION=ap-northeast-2 app-bird-2-api
 #   - 설정: 이미지 안 /app/settings.json(config/settings로 만든 기본값). 다른 값은 파일을 마운트하고 SETTINGS_PATH로 지정
 #   - 파드 설정: POD_MAX_SYNC(동기 계산 동시, 기본 1), POD_MAX_JOBS(비동기 동시, 기본 1), POD_MAX_QUEUE(비동기 대기, 기본 3), POD_DRAIN_SECONDS(종료 때 기다림, 기본 job.maxSeconds+20)

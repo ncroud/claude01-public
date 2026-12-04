@@ -1,5 +1,5 @@
 # app-bird-3: lab 화면 빌드 → S3 (docs/services/app-bird-3/infra/runbook.md 4-2장)
-# 앱은 app-bird-2 화면 코드. lab 설정으로 덮어써서 빌드하고 검색엔진 색인을 막는다(services/app-bird-3/frontend/build.sh).
+# 앱은 app-bird-2 화면 코드. lab 설정으로 덮어써서 빌드하고 검색엔진 색인을 막는다(services/app-bird-3/build/frontend/build.sh).
 # 상용 화면 배포(app-bird-2-frontend.yml)와 따로 돈다. 상용 버킷·배포는 건드리지 않는다.
 # 올리는 순서: assets/(이름에 해시, 1년 캐시) 먼저 → 화면 HTML·config.json·robots.txt(no-cache) 나중.
 #   no-cache라 CloudFront 무효화가 필요 없다(CI 역할에 CloudFront 권한을 주지 않음). 지난 assets/는 지우지 않는다(열린 화면 보호).
@@ -14,8 +14,8 @@ on:
       - services/app-bird-2/backend/prime-core/**
       - services/app-bird-2/backend/wasm/**
       - services/app-bird-2/config/**
-      - services/app-bird-3/frontend/**
-      - services/app-bird-3/config/**
+      - services/app-bird-3/build/frontend/**
+      - services/app-bird-3/build/config/**
       - .github/workflows/app-bird-3-frontend.yml
   workflow_dispatch:
 permissions:
@@ -67,7 +67,7 @@ jobs:
         working-directory: ${{ env.FE }}
         run: npm ci
       - name: lab 설정으로 빌드(색인 차단 포함)
-        run: GITHUB_SHA=${{ github.sha }} services/app-bird-3/frontend/build.sh
+        run: GITHUB_SHA=${{ github.sha }} services/app-bird-3/build/frontend/build.sh
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ secrets.LAB_CI_ROLE_ARN }}

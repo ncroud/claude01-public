@@ -9,5 +9,5 @@ ECR → `app-bird-3/api` → 수명 주기 정책 → 규칙 생성: 우선순�
 ## CLI 적용(같은 결과)
 ```bash
 aws ecr put-lifecycle-policy --region ap-northeast-2 --repository-name app-bird-3/api \
-  --lifecycle-policy-text file://services/app-bird-3/infra/ecr/lifecycle-policy.json
+  --lifecycle-policy-text file://services/app-bird-3/aws/ecr/lifecycle-policy.json
 ```

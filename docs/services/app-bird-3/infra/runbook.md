@@ -8,7 +8,7 @@
 - 데이터 자원(S3, DynamoDB, ECR)은 `DeletionPolicy: Retain`.
 
 ## 0-1. IAM 준비 (루트, 한 번)
-1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/infra/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
+1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/aws/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
 2. IAM → 사용자 그룹 → `lab-operators` 생성 → 위 정책만 연결.
 3. IAM → 사용자 → `lab` 생성 → 그룹 `lab-operators`에 추가 → MFA 등록(권장). CLI용 접근 키가 필요하면 이때 만들고 값은 채팅·문서에 쓰지 않는다.
 4. 확인: `lab`으로 CloudShell(서울)에서 허용 6개(EKS·ECR·VPC 조회, us-east-1 CloudFormation, 버킷 목록, IAM 읽기)는 성공, 거부 6개(us-west-2, Lightsail, 상용 calc DynamoDB 테이블, Lambda, IAM 사용자 생성)는 실패하는지. 2026-12-03 전부 통과.
@@ -25,13 +25,13 @@
 - Budgets는 알림만 하고 몇 시간 늦다. 삭제 후 남은 자원 확인은 2장 스크립트로 한다.
 
 ## 0-3. CI 역할과 GitHub 설정 (사용자 `lab`, 한 번)
-1. IAM → 역할 → 역할 생성 → **사용자 지정 신뢰 정책** → `services/app-bird-3/infra/iam/ci-role-trust.json` 붙여넣기(`<ACCOUNT_ID>` 바꿈). 신뢰 조건의 `sub`는 app-bird-2 CI 역할과 같은 형식(저장소·조직 ID 포함)이다.
+1. IAM → 역할 → 역할 생성 → **사용자 지정 신뢰 정책** → `services/app-bird-3/aws/iam/ci-role-trust.json` 붙여넣기(`<ACCOUNT_ID>` 바꿈). 신뢰 조건의 `sub`는 app-bird-2 CI 역할과 같은 형식(저장소·조직 ID 포함)이다.
 2. 권한 정책은 고르지 않고 다음 → 이름 `app-bird-3-ci`, 태그 `Service=app-bird-3`, `Env=lab`, `ManagedBy=manual` → 생성.
-3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/infra/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
+3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/aws/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
 4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
-5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **기본은 자동**: `main`에서 앱 코드(`services/app-bird-2/pod/`, 그것이 쓰는 `backend/`, 설정, `services/app-bird-3/image/`)가 바뀌면 빌드한다. 수동 실행(Actions → app-bird-3-image → Run workflow)도 된다. 자동을 끄려면 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO=false`. 4번 시크릿이 없으면 빌드를 건너뛰고 알림만 남긴다.
+5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **기본은 자동**: `main`에서 앱 코드(`services/app-bird-2/pod/`, 그것이 쓰는 `backend/`, 설정, `services/app-bird-3/build/image/`)가 바뀌면 빌드한다. 수동 실행(Actions → app-bird-3-image → Run workflow)도 된다. 자동을 끄려면 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO=false`. 4번 시크릿이 없으면 빌드를 건너뛰고 알림만 남긴다.
 6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, 첫 빌드 14.98MB, arm64). 실행 요약에 캐시 적중 여부가 나온다.
-7. ECR 수명 주기(한 번): `services/app-bird-3/infra/ecr/README.md` — 최근 30개만 유지(lab-Q12).
+7. ECR 수명 주기(한 번): `services/app-bird-3/aws/ecr/README.md` — 최근 30개만 유지(lab-Q12).
 
 ## 1. 만들기
 **처음 한 번 (남겨 두는 스택)**
@@ -66,7 +66,7 @@ deploy-stack.sh <스택>
 ```
 - 수동 설치 → CloudFormation 전환은 import로 한다(기존 자원을 새로 만들지 않고 스택에 편입).
 - 클러스터 안은 `helm upgrade --install`과 ArgoCD로 멱등하게 둔다.
-- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/k8s/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/infra/cloudfront/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
+- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/cluster/tools/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/aws/cloudfront/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
 
 ## 4. 단계별 수동 설치 순서
 화면은 클러스터 없이도 뜨므로 먼저 만든다(사용자 2026-12-03). `/api`는 5단계 전까지 응답이 없다(안내 방식 lab-Q06).
@@ -76,7 +76,7 @@ deploy-stack.sh <스택>
 | 1 | ECR 저장소, Dockerfile, 이미지 CI(자동/수동 선택, 0-3장) | `lab-base` 일부 |
 | 2 | 화면: S3 프런트, CloudFront(`/api` 원본은 `origin-lab`으로 미리 지정), ACM us-east-1, `lab` 레코드, 화면 CI(lab 설정으로 빌드 → S3) | `lab-cert`, `lab-base` |
 | 3 | VPC + EKS + 노드그룹, kubectl 접속 | `lab-base` VPC(콘솔로 먼저 만듦 2026-12-03), `lab-cluster` |
-| 4 | 매니페스트 `kubectl apply`, 파드 확인 | Git `k8s/` |
+| 4 | 매니페스트 `kubectl apply`, 파드 확인 | Git `cluster/app/` |
 | 5 | LB Controller, ALB, ACM 서울, `origin-lab` → `/api` 연결 | `lab-cluster` IAM, ArgoCD |
 | 6 | ArgoCD, 4~5단계를 Git 기준으로 전환 | 스크립트 |
 | 7 | 관측(Prometheus, Loki→S3, Grafana+CloudWatch) | ArgoCD |
@@ -136,7 +136,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - 상용 `calc.nc2030.com`이 그대로 열리는지 확인한다.
 
 **7) 화면 CI (`.github/workflows/app-bird-3-frontend.yml`)**
-1. CI 역할 `app-bird-3-ci` → 권한 → 권한 추가 → 인라인 정책 생성 → JSON에 `services/app-bird-3/infra/iam/ci-role-frontend-policy.json` 그대로 붙여넣기(계정 ID 없음) → 이름 `app-bird-3-ci-frontend`. 기존 `app-bird-3-ci-ecr`은 건드리지 않는다. 권한: 프런트 버킷 목록 보기, 파일 올리기만. 지우기와 CloudFront 권한은 없다.
+1. CI 역할 `app-bird-3-ci` → 권한 → 권한 추가 → 인라인 정책 생성 → JSON에 `services/app-bird-3/aws/iam/ci-role-frontend-policy.json` 그대로 붙여넣기(계정 ID 없음) → 이름 `app-bird-3-ci-frontend`. 기존 `app-bird-3-ci-ecr`은 건드리지 않는다. 권한: 프런트 버킷 목록 보기, 파일 올리기만. 지우기와 CloudFront 권한은 없다.
 2. 기본 자동: `main`에서 화면 코드·설정(app-bird-2 frontend, wasm, config, app-bird-3 frontend·config)이 바뀌면 배포. 끄기: 저장소 변수 `LAB_FRONTEND_AUTO=false`. 수동 실행: Actions → app-bird-3-frontend → Run workflow.
 3. 올리는 방식: `assets/`(1년 캐시) 먼저, 화면 HTML·`config.json`·`robots.txt`는 `no-cache`로 나중. 그래서 CloudFront 무효화가 필요 없다. 지난 `assets/`는 지우지 않는다(열린 화면 보호, 크기가 작음).
 4. 확인(워크플로가 함): 화면 HTML, `noindex`, `config.json`, `robots.txt`의 `Disallow: /`.
@@ -144,8 +144,8 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 **비용**: 사용하지 않을 때는 거의 0이다. S3에 몇 MB가 저장되고, CloudFront는 요청 수에 따라 과금되며, Route 53 호스팅 영역은 상용과 함께 쓴다(추가 비용 없음).
 
 ## 4-3. 4단계 미리 준비한 것 (매니페스트)
-- `services/app-bird-3/k8s/` (README 참고). 클러스터가 생기면 CloudShell에서:
-  1. 저장소 받기: `git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01/services/app-bird-3/k8s`
+- `services/app-bird-3/cluster/` (README 참고). 클러스터가 생기면 CloudShell에서:
+  1. 저장소 받기: `git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01/services/app-bird-3/cluster/`
   2. 문법·스키마 확인(서버가 검사, 바꾸지 않음): `kubectl apply -k base --dry-run=server`
   3. 적용: `bash tmp-apply.sh <이미지 태그>` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
   4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
@@ -160,7 +160,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 |---|---|---|
 | `app-bird-3-eks-cluster` | AWS 서비스 → EKS → 사용 사례 "EKS - Cluster" | `AmazonEKSClusterPolicy`(자동 선택) |
 | `app-bird-3-eks-node` | AWS 서비스 → EC2 | `AmazonEKSWorkerNodePolicy`, `AmazonEKS_CNI_Policy`, `AmazonEC2ContainerRegistryPullOnly` |
-| `app-bird-3-api` | 사용자 지정 신뢰 정책 `services/app-bird-3/infra/iam/pod-api-trust.json` | 인라인 `app-bird-3-api-table` = `pod-api-policy.json`(테이블 `app-bird-3-data`만) |
+| `app-bird-3-api` | 사용자 지정 신뢰 정책 `services/app-bird-3/aws/iam/pod-api-trust.json` | 인라인 `app-bird-3-api-table` = `pod-api-policy.json`(테이블 `app-bird-3-data`만) |
 
 **B. 클러스터 `app-bird-3` (약 10~15분 대기)**
 1. EKS → 클러스터 생성 → **사용자 지정 구성**(빠른 구성·**EKS Auto Mode는 끈다**: 노드를 AWS가 따로 관리하고 추가 요금).
@@ -194,10 +194,10 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 4. 확인: EC2 인스턴스 0개, 연결 안 된 탄력적 IP 0개, 로드 밸런서 0개. IAM 역할 3개·VPC·테이블은 남긴다(무료).
 
 ## 4-5. 6단계 준비 (ArgoCD, 클러스터 없이 미리)
-파일: `services/app-bird-3/argocd/`(README 참고). 클러스터가 생긴 날 `bash install.sh` 한 번.
+파일: `services/app-bird-3/cluster/argocd/`(README 참고). 클러스터가 생긴 날 `bash install.sh` 한 번.
 
 **A. 사용자 `lab`에 SSM 저장 권한 추가 (루트, 한 번)**
-- IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/infra/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
+- IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/aws/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
 
 **B. 읽기 전용 배포 키 (사용자 `lab`, CloudShell, 한 번)**
 1. 키 만들기: `ssh-keygen -t ed25519 -N "" -C argocd-app-bird-3 -f ~/argocd-key`
@@ -207,7 +207,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - 키 값은 대화·문서·저장소에 붙여 넣지 않는다. 클러스터를 지워도 SSM 키는 남는다(무료 표준 파라미터).
 
 **C. 클러스터가 생긴 날**
-1. `git clone`(4-3장)한 저장소에서 `bash services/app-bird-3/argocd/install.sh`
+1. `git clone`(4-3장)한 저장소에서 `bash services/app-bird-3/cluster/argocd/install.sh`
 2. `Synced/Healthy`와 파드 `Running` 확인.
 3. 자동 배포 확인(prd V5): 이미지 CI 수동 실행 → main 태그 커밋 → 약 2분 뒤 새 파드.
 4. 상태 보기(CloudShell): `kubectl -n argocd get applications`, `kubectl -n argocd describe application app-bird-3-api`. 화면은 사용자 PC에서 port-forward(lab-D017, PC 자격 증명은 lab-Q30).
