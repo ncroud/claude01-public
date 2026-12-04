@@ -10,7 +10,7 @@ metadata:
   namespace: app-bird-3
   labels: { app: api }
 spec:
-  replicas: 2   # 실험(2026-12-04): 파드 2개·비동기 작업 확인. 끝나면 1로
+  replicas: 1
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
