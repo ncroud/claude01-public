@@ -18,10 +18,10 @@
 |---|---|---|
 | [x] | 1. Dockerfile·파드용 실행 파일 `services/app-bird-2/pod`(lab-D014), ECR 저장소 `app-bird-3/api`(손으로, 태그 변경 불가, 수명 주기 30개 → 이름 변경(lab-D026)으로 2026-12-04 삭제, 지금은 `app-bird-3/lab`), CI 역할 `app-bird-3-ci`·시크릿(`infra/runbook.md` 0-3장), 이미지 워크플로 첫 실행 성공(2026-12-03, 수동 실행, 약 6분, 14.98MB, 태그 `b3b5e2e`). 자동 빌드는 사용자가 꺼 둠(`LAB_IMAGE_AUTO=false`) | `infra/runbook.md` 4장 |
 | [x] | 2. (2026-12-03 완료: 콘솔로 S3·CloudFront·인증서·`lab` 레코드, 화면 CI 첫 실행 1분 38초 성공, noindex·robots·WASM 형식 확인. `/api`는 5단계 전이라 502) 화면: S3, CloudFront, ACM us-east-1, `lab`, 화면 CI | `infra/runbook.md` 4장 |
-| [ ] | 3. VPC + EKS + 노드그룹 | `infra/runbook.md` 4장 |
-| [ ] | 4. 매니페스트 수동 적용 | `infra/runbook.md` 4장 |
-| [ ] | 5. LB Controller, ALB, `origin-lab` → `/api` | `infra/runbook.md` 4장 |
-| [ ] | 6. ArgoCD | `infra/runbook.md` 4장 |
+| [x] | 3. VPC + EKS + 노드그룹(2026-12-04, c7g.large 1대, 실행 템플릿 v2, Pod Identity 3개) | `infra/runbook.md` 4장 |
+| [x] | 4. 매니페스트 수동 적용(2026-12-04, arm64 실행·Pod Identity·`/api/health` 확인. `runAsUser: 65532` 수정) | `infra/runbook.md` 4장 |
+| [x] | 5. LB Controller, ALB, `origin-lab` → `/api`(2026-12-04, `lab.nc2030.com/api/health` ok. external-dns `--aws-zone-match-parent` 수정) | `infra/runbook.md` 4장 |
+| [~] | 6. ArgoCD(2026-12-04 설치, 앱 3개 Synced/Healthy. 남음: 이미지 CI→자동 배포 확인) | `infra/runbook.md` 4장 |
 | [ ] | 7. 관측 | `infra/runbook.md` 4장 |
 | [ ] | 8. Karpenter | `infra/runbook.md` 4장 |
 | [ ] | 9. 삭제 → 재생성 리허설 | `infra/runbook.md` 2장 |
