@@ -346,7 +346,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 손으로 만든 것 | 스택 |
 |---|---|
 | VPC, 서브넷 2개, S3·DynamoDB 엔드포인트, 태그 예산 | `base` |
-| EKS 클러스터·노드 역할, 실행 템플릿 `app-bird-3-node`, LBC·external-dns 역할, Pod Identity 연결 | `cluster` |
+| EKS 클러스터·노드 역할, 실행 템플릿 `app-bird-3-node`, LBC·external-dns 역할 | `base`(2026-12-04 템플릿 작성 때 변경: 무료·유지 자원이라 켜고 끌 때 다시 만들지 않음) |
+| Pod Identity 연결, 접근 항목 | `cluster` |
 | 역할 `app-bird-3-lab`, 원본 인증서 `origin-lab`, S3 프런트 버킷, CloudFront `app-bird-3-lab` | `app-lab` |
 | DynamoDB `app-bird-3-data`, ECR `app-bird-3/lab` | `app-lab-data`(Retain. 이미 있는 자원은 가져오기, lab-Q07) |
 | us-east-1 인증서 `lab.nc2030.com` | `app-lab-edge` |
@@ -362,6 +363,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | GitHub 조직 배포 키 정책 | AWS 밖 |
 
 **템플릿 때 정할 것**: CloudFront 비밀 헤더 값. CloudFormation은 SSM SecureString을 CloudFront 속성에 읽어 넣지 못한다 → (a) Secrets Manager로 옮겨 `{{resolve:secretsmanager:…}}`(월 약 0.4달러) 또는 (b) 배포 스크립트가 SSM 값을 읽어 `NoEcho` 매개변수로 넘김.
+
+- 템플릿: `services/app-bird-3/aws/cfn/`(README에 스택·순서·가져오기 메모).
 
 ### 10-7. IaC 이후 운영 흐름 (2026-12-04, lab-D029)
 **처음 한 번(손)**: 사람용 IAM·`aws login` 권한, SSM 비밀(`origin-verify`·`deploy-key`), 비용 태그 활성화·할당량, GitHub 배포 키 정책, CI·배포 역할, 보존 스택(`base`·`app-<앱>`·`app-<앱>-data`·`app-<앱>-edge`) 첫 배포(이미 있는 자원은 가져오기).

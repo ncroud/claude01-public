@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: app-bird-3 cluster (서울, 켰다 껐다) - EKS, 애드온, 노드그룹, Pod Identity, 접근 항목. lab-D022·D029, runbook 4-4 B~D.
+# 스택 이름: app-bird-3-cluster. 지우기 전에 ApplicationSet apps 삭제 → ALB 0개 확인(runbook 4-4 F, infra 10-9).
+# base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 앱마다 아래 블록을 하나씩 둔다(앱 목록 = Git cluster/apps/*).
+
+Parameters:
+  KubernetesVersion:
+    Type: String
+    Description: 표준 지원 중인 버전(예 1.34). 연장 지원은 시간당 요금 6배라 고정하고 지원 종료 전에 올린다
+    AllowedPattern: "^1\\.[0-9]{2}$"
+  NodeDesired:
+    Type: Number
+    Default: 1
+  NodeMax:
+    Type: Number
+    Default: 3
+  OperatorUserName:
+    Type: String
+    Default: lab
+    Description: kubectl 관리자 권한을 줄 IAM 사용자(CloudShell·aws login)
+  DeployRoleName:
+    Type: String
+    Default: ""
+    Description: GitHub Actions 배포 역할 이름(lab-D029). 비우면 접근 항목을 만들지 않는다
+
+Conditions:
+  HasDeployRole: !Not [!Equals [!Ref DeployRoleName, ""]]
+
+Resources:
+  Cluster:
+    Type: AWS::EKS::Cluster
+    Properties:
+      Name: app-bird-3
+      Version: !Ref KubernetesVersion
+      RoleArn: !ImportValue app-bird-3-eks-cluster-role
+      UpgradePolicy:
+        SupportType: STANDARD
+      AccessConfig:
+        AuthenticationMode: API
+        BootstrapClusterCreatorAdminPermissions: false   # 만든 주체 대신 아래 접근 항목으로 명시(infra 10-9 1번)
+      ResourcesVpcConfig:
+        SubnetIds: !Split [",", !ImportValue app-bird-3-subnets]
+        EndpointPublicAccess: true
+        EndpointPrivateAccess: false
+      Logging:
+        ClusterLogging:
+          EnabledTypes: []
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  # --- 애드온(runbook 4-4 B-7) ---
+  VpcCni:
+    Type: AWS::EKS::Addon
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: vpc-cni
+      ResolveConflicts: OVERWRITE
+      ConfigurationValues: '{"env":{"ENABLE_PREFIX_DELEGATION":"true"}}'
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  KubeProxy:
+    Type: AWS::EKS::Addon
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: kube-proxy
+      ResolveConflicts: OVERWRITE
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  PodIdentityAgent:
+    Type: AWS::EKS::Addon
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: eks-pod-identity-agent
+      ResolveConflicts: OVERWRITE
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  CoreDns:
+    Type: AWS::EKS::Addon
+    DependsOn: NodeGroup   # 노드가 없으면 DEGRADED로 멈춘다(2026-12-04 콘솔에서 확인)
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: coredns
+      ResolveConflicts: OVERWRITE
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  # --- 노드그룹(runbook 4-4 C) ---
+  NodeGroup:
+    Type: AWS::EKS::Nodegroup
+    DependsOn: [VpcCni, KubeProxy, PodIdentityAgent]
+    Properties:
+      ClusterName: !Ref Cluster
+      NodegroupName: app-bird-3-system
+      NodeRole: !ImportValue app-bird-3-eks-node-role
+      Subnets: !Split [",", !ImportValue app-bird-3-subnets]
+      AmiType: AL2023_ARM_64_STANDARD
+      CapacityType: ON_DEMAND
+      InstanceTypes: [c7g.large]
+      ScalingConfig:
+        DesiredSize: !Ref NodeDesired
+        MinSize: 1
+        MaxSize: !Ref NodeMax
+      UpdateConfig:
+        MaxUnavailable: 1
+      LaunchTemplate:
+        Id: !ImportValue app-bird-3-node-lt
+        Version: !ImportValue app-bird-3-node-lt-version
+      Tags:
+        Service: app-bird-3
+        Env: lab
+
+  # --- Pod Identity(runbook 4-4 D) ---
+  LbcIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref Cluster
+      Namespace: kube-system
+      ServiceAccount: aws-load-balancer-controller
+      RoleArn: !ImportValue app-bird-3-lbc-role
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  ExternalDnsIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref Cluster
+      Namespace: external-dns
+      ServiceAccount: external-dns
+      RoleArn: !ImportValue app-bird-3-external-dns-role
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  # 앱: lab (cluster/apps/lab/app.yaml, 역할은 app-lab 스택)
+  AppLabIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref Cluster
+      Namespace: app-bird-3
+      ServiceAccount: api
+      RoleArn: !ImportValue app-bird-3-app-lab-role
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+        - { Key: App, Value: lab }
+
+  # --- 접근 항목(infra 10-9 1번) ---
+  OperatorAccess:
+    Type: AWS::EKS::AccessEntry
+    Properties:
+      ClusterName: !Ref Cluster
+      PrincipalArn: !Sub arn:aws:iam::${AWS::AccountId}:user/${OperatorUserName}
+      AccessPolicies:
+        - PolicyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy
+          AccessScope: { Type: cluster }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  DeployAccess:
+    Type: AWS::EKS::AccessEntry
+    Condition: HasDeployRole
+    Properties:
+      ClusterName: !Ref Cluster
+      PrincipalArn: !Sub arn:aws:iam::${AWS::AccountId}:role/${DeployRoleName}
+      AccessPolicies:
+        - PolicyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy
+          AccessScope: { Type: cluster }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+Outputs:
+  ClusterName:
+    Value: !Ref Cluster
+  ClusterVersion:
+    Value: !Ref KubernetesVersion

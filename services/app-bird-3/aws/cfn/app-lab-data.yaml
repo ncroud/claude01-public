@@ -1,0 +1,50 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: app-bird-3 app lab data (서울, 보존) - DynamoDB 테이블, ECR 저장소. lab-D022·D030, infra 10-8 B.
+# 스택 이름: app-bird-3-app-lab-data. 자원은 모두 Retain(스택을 지워도 남는다).
+# 테이블이 없으면 같은 이름으로 만들고(빈 테이블), 관리자는 켜기 때 SSM /app-bird-3/lab/admin으로 등록한다(lab-D030). PITR은 쓰지 않는다.
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: app-bird-3-data
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      DeletionProtectionEnabled: true
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+        - { Key: App, Value: lab }
+
+  Repository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: app-bird-3/lab
+      ImageTagMutability: IMMUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+        - { Key: App, Value: lab }
+
+Outputs:
+  TableName:
+    Value: !Ref Table
+  TableArn:
+    Value: !GetAtt Table.Arn
+    Export: { Name: app-bird-3-app-lab-table-arn }
+  RepositoryName:
+    Value: !Ref Repository
