@@ -45,7 +45,7 @@
 | 비용 | 1장 G4. 단계마다 비용을 `infra/infrastructure.md` 7장에 기록 |
 
 ## 5. 설정값
-앱 교체 때 바꾸는 값은 앱 선언 파일(`services/app-bird-3/app.yaml`, 예정)과 ConfigMap으로 주입한다. 이미지에는 넣지 않는다.
+앱 교체 때 바꾸는 값은 앱 선언 파일(`services/app-bird-3/cluster/apps/<앱>/app.yaml`)과 ConfigMap으로 주입한다. 이미지에는 넣지 않는다.
 
 | 키 | 값 |
 |---|---|

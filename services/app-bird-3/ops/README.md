@@ -22,7 +22,7 @@ CloudShell에 PyYAML이 없으면 한 번: `pip3 install --user pyyaml` (`config
 |---|---|
 | `up.sh` | 켜기 단계 |
 | `down.sh` | 끄기 단계 |
-| `check/` | `check-keep.sh pre|post`(남아야 할 것·남을 위험), `check-cfn.py`(템플릿 정책 = iam JSON) |
+| `check/` | `check-keep.sh pre|post`(남아야 할 것·남을 위험), `check-cfn.py`(템플릿 정책 = iam JSON), `check-paths.py`(스크립트·문서가 가리키는 파일이 있는지, CI) |
 | `steps.sh` | 공통: 단계 선택 옵션, 스택 배포 함수 |
 | `config.py` | settings.yaml + app.yaml을 합쳐 읽고 검사(값의 유일한 통로) |
 | `admin-seed.py` | 관리자 항목이 없으면 SSM `/app-bird-3/<앱>/admin`에서 넣기(값 출력 안 함) |

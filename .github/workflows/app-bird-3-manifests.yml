@@ -12,6 +12,8 @@ on:
       - services/app-bird-3/aws/**
       - services/app-bird-3/ops/**
       - services/app-bird-3/settings.yaml
+      - services/app-bird-3/manual/**
+      - docs/services/app-bird-3/**
       - services/app-bird-3/build/config/**
       - services/app-bird-2/config/**
       - services/app-bird-2/backend/tools/**
@@ -43,6 +45,8 @@ jobs:
           python3 services/app-bird-3/ops/config.py check
           python3 services/app-bird-3/ops/check/check-cfn.py
           bash -n services/app-bird-3/ops/up.sh && bash -n services/app-bird-3/ops/down.sh
+      - name: 파일 경로 참조(이름 바꾼 뒤 부르는 쪽 누락 방지)
+        run: python3 services/app-bird-3/ops/check/check-paths.py
       - name: CloudFormation 문법(cfn-lint)
         run: |
           pip install -q cfn-lint==1.61.0

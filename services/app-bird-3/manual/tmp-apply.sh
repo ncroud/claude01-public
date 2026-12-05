@@ -6,7 +6,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app=${1:?사용: bash tmp-apply.sh <앱> [태그]}
-dir="$here/../../cluster/apps/$app"
+dir="$here/../cluster/apps/$app"
 [ -f "$dir/app.yaml" ] || { echo "중단: 앱 $app 없음($dir/app.yaml)" >&2; exit 1; }
 ns=$(sed -n 's/^namespace: *\([^ #]*\).*/\1/p' "$dir/app.yaml")
 tag=${2:-$(grep -A1 "name: app-bird-3/$app\$" "$dir/base/kustomization.yaml" | sed -n 's/.*newTag: "\(.*\)"/\1/p')}
