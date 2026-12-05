@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# app-bird-3 켜기(lab-D029). 손으로 한 절차(runbook 4-2·4-4·4-5·4-6, 2026-12-04 실측)를 순서대로 묶었다.
+# CloudShell(사용자 lab, 서울)에서 저장소 맨 위로부터: bash services/app-bird-3/ops/up.sh [옵션]
+#   (옵션 없음)        전부 자동
+#   --list            단계 목록만 보기
+#   --pause           단계마다 물어봄(Enter 실행 / s 건너뜀 = 그 단계는 손으로 / q 그만)
+#   --only a,b        그 단계만      --skip a,b  그 단계 빼고(손으로 할 때)
+#   --from a / --to a 어디서부터·어디까지      --dry-run  실행하지 않고 순서만
+#   환경 변수: APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(없으면 EKS 기본 버전), SUBNET_C·SUBNET_D(base 첫 배포), DEPLOY_ROLE(배포 역할 접근 항목)
+#   앱 목록·값의 출처는 cluster/apps/<앱>/app.yaml의 aws 블록 하나뿐(ops/app-config.py).
+# 비용: cluster 단계부터 시간당 약 0.22달러(infra 10-8). 모든 단계는 다시 돌려도 결과가 같다.
+source "$(dirname "$0")/steps.sh"
+parse_opts "$@"
+
+step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 비밀이 있나. 없으면 비용 나기 전에 멈춘다
+  python3 "$OPS/app-config.py" check || die "app.yaml aws 블록 오류"
+  bash "$SVC/cluster/tools/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
+}
+step_base() {
+  local p=()
+  stack_exists $NAME-base || { [[ -n ${SUBNET_C:-} && -n ${SUBNET_D:-} ]] || die "base 첫 배포는 SUBNET_C·SUBNET_D 필요(cfn/README 가져오기 메모)"; }
+  [[ -n ${SUBNET_C:-} ]] && p+=(SubnetCidrC="$SUBNET_C" SubnetCidrD="$SUBNET_D")
+  deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
+}
+# 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/app-config.py). APP=<앱>을 주면 그 앱만.
+apps() { if [[ -n ${APP:-} ]]; then echo "$APP"; else python3 "$OPS/app-config.py" apps; fi; }
+params() { mapfile -t P < <(python3 "$OPS/app-config.py" params "$1" "$2"); }
+step_data() { local a; for a in $(apps); do params "$a" data; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"; done; }
+step_edge() {
+  local a; for a in $(apps); do
+    [[ -n $(python3 "$OPS/app-config.py" get "$a" web.domain) ]] || { echo "   [$a] 화면 없음 → 건너뜀"; continue; }
+    params "$a" edge; deploy $NAME-app-$a-edge app-edge.yaml us-east-1 "${P[@]}"
+  done
+}
+step_app() {
+  local a cert ov=""
+  for a in $(apps); do
+    params "$a" app
+    if [[ -n $(python3 "$OPS/app-config.py" get "$a" web.domain) ]]; then
+      cert=$(out $NAME-app-$a-edge CertificateArn us-east-1); [[ $cert == arn:* ]] || die "[$a] edge 스택 인증서 출력 없음(edge 단계 먼저)"
+      [[ -n $ov ]] || ov=$(aws ssm get-parameter --name /$NAME/origin-verify --with-decryption --query Parameter.Value --output text) || die "SSM origin-verify 없음(runbook 4-6 B)"
+      P+=(EdgeCertificateArn="$cert" OriginVerify="$ov")
+    fi
+    deploy $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
+  done
+  unset ov P
+}
+step_cluster() {
+  local v=${K8S_VERSION:-}
+  [[ -z $v ]] && stack_exists $NAME-cluster && v=$(aws cloudformation describe-stacks --stack-name $NAME-cluster --query "Stacks[0].Parameters[?ParameterKey=='KubernetesVersion'].ParameterValue" --output text)
+  [[ -z $v ]] && v=$(aws eks describe-cluster-versions --default-only --query 'clusterVersions[0].clusterVersion' --output text)
+  echo "   Kubernetes $v, 약 15~20분(EKS → 애드온 → 노드그룹 → CoreDNS)"
+  local ids; ids=$(python3 "$OPS/app-config.py" identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
+  deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" ${DEPLOY_ROLE:+DeployRoleName=$DEPLOY_ROLE}
+}
+step_kubeconfig() {
+  aws eks update-kubeconfig --name $NAME >/dev/null
+  kubectl wait --for=condition=Ready node --all --timeout=300s
+  kubectl get nodes -o wide
+}
+step_argocd() { bash "$SVC/cluster/argocd/install.sh"; }
+step_admin() {
+  local a; for a in $(apps); do
+    [[ $(python3 "$OPS/app-config.py" get "$a" admin) == true ]] || continue
+    python3 "$OPS/admin-seed.py" "$a" "$(python3 "$OPS/app-config.py" get "$a" table)"
+  done
+}
+step_verify() {   # 화면 있는 앱마다 https://<도메인>/api/health 200, 그리고 공유 ALB 직접 접속은 막혀야 함
+  local a d i code h
+  for a in $(apps); do
+    d=$(python3 "$OPS/app-config.py" get "$a" web.domain); [[ -n $d ]] || continue
+    echo "   [$a] ALB·DNS 기다림(최대 6분)"
+    for i in $(seq 1 36); do code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$d/api/health" || true); [[ $code == 200 ]] && break; sleep 10; done
+    [[ $code == 200 ]] && echo "   ✅ [$a] https://$d/api/health 200" || die "[$a] /api/health $code(troubleshooting.md 2·3)"
+  done
+  h=$(kubectl get ingress -A -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)
+  [[ -n $h ]] || { echo "   Ingress 없음 → 직접 차단 확인 생략"; return; }
+  if curl -sk --max-time 5 -o /dev/null "https://$h/api/health"; then die "ALB 직접 접속이 열려 있음(lab-D027, troubleshooting.md 13)"; fi
+  echo "   ✅ ALB 직접 접속 막힘"
+}
+
+echo "app-bird-3 켜기"
+run_steps \
+  "check|켜기 전 점검(check-keep pre)" \
+  "base|base 스택: VPC·역할·실행 템플릿(유지)" \
+  "data|앱별 data 스택: 테이블·ECR(보존)" \
+  "edge|앱별 edge 스택: CloudFront 인증서(us-east-1, 화면 있는 앱)" \
+  "app|앱별 app 스택: 파드 역할·원본 인증서·S3·CloudFront·레코드" \
+  "cluster|cluster 스택: EKS·노드·Pod Identity (여기부터 비용)" \
+  "kubeconfig|kubectl 연결·노드 Ready" \
+  "argocd|install.sh: ArgoCD → LBC·external-dns·앱(깃에서)" \
+  "admin|관리자 자동 등록(aws.admin 앱, 테이블에 없을 때만, lab-D030)" \
+  "verify|앱별 https://<도메인>/api/health, ALB 직접 차단 확인"
+((list || dry)) || { echo; echo "끝. 끄기: bash services/app-bird-3/ops/down.sh"; }

@@ -9,8 +9,8 @@ pairs = [  # (템플릿, 논리 ID, 키, json 파일)
     ("base.yaml", "LbcRole", "policy", "pod-lbc-policy.json"),
     ("base.yaml", "ExternalDnsRole", "trust", "pod-lab-trust.json"),
     ("base.yaml", "ExternalDnsRole", "policy", "pod-external-dns-policy.json"),
-    ("app-lab.yaml", "PodRole", "trust", "pod-lab-trust.json"),
-    ("app-lab.yaml", "PodRole", "policy", "pod-lab-policy.json"),
+    ("app.yaml", "PodRole", "trust", "pod-lab-trust.json"),
+    # 앱 역할 권한은 app.yaml이 테이블 이름으로 만든다(앱마다 다름). iam/pod-lab-policy.json은 손 절차용 기록
 ]
 
 def block(text: str, rid: str, key: str):

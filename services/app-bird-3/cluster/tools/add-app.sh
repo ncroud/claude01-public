@@ -23,6 +23,15 @@ cat > "$d/app.yaml" <<Y
 name: $app
 namespace: $ns
 ingressServices: [$( [ -n "$host" ] && echo "$app" )]   # Ingress가 가리키는 Service(비밀 헤더 조건, lab-D027)
+# AWS 쪽(ops/up.sh가 읽음, 값 검사: python3 services/app-bird-3/ops/app-config.py check). 필요한 줄만 남긴다.
+aws:
+  serviceAccount: $app            # Pod Identity: 역할 app-bird-3-$app ↔ $ns/$app (cluster 스택이 연결)
+  # table: app-bird-3-$app        # data 스택이 테이블을 만들고 역할에 이 테이블 권한(없으면 ECR만)
+  # admin: true                   # 켜기 때 관리자 자동 등록(table 필요, SSM /app-bird-3/$app/admin)
+  # web:                          # 화면·CloudFront가 있을 때(도메인 규칙 lab-Q31)
+  #   domain: $app.nc2030.com
+  #   originDomain: ${host:-origin-$app.nc2030.com}
+  #   frontendBucket: app-bird-3-$app-frontend-<임의 접미사>
 Y
 cat > "$d/base/01-namespace.yaml" <<Y
 apiVersion: v1

@@ -1,32 +1,44 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: app-bird-3 app lab (서울) - 파드 역할, 원본 인증서, S3 화면, CloudFront, Route 53. lab-D022·D025·D027, runbook 4-2.
-# 스택 이름: app-bird-3-app-lab. 앱 추가는 이 파일을 복사해 이름·도메인만 바꾼다(lab-D024).
-# 비밀 헤더 값은 Git에 두지 않는다: 배포 스크립트가 SSM /app-bird-3/origin-verify를 읽어 OriginVerify(NoEcho)로 넘긴다(infra 10-6 b안).
-# S3 버킷은 Retain(화면 파일, 화면 CI가 다시 올릴 수 있음).
+Description: app-bird-3 앱(서울) - 파드 역할, 원본 인증서, S3 화면, CloudFront, Route 53. 앱마다 하나. lab-D022·D025·D027, runbook 4-2.
+# 스택 이름: app-bird-3-app-<앱>. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/app-config.py가 넘김).
+#   역할만 필요한 앱(화면 없음): Domain을 비우면 인증서·S3·CloudFront·레코드를 만들지 않는다.
+#   테이블을 쓰지 않는 앱: TableName을 비우면 역할에 DynamoDB 권한을 주지 않는다.
+# 비밀 헤더 값은 Git에 두지 않는다: ops/up.sh가 SSM /app-bird-3/origin-verify를 읽어 OriginVerify(NoEcho)로 넘긴다(infra 10-6 b안).
 
 Parameters:
+  AppName:
+    Type: String
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+  TableName:
+    Type: String
+    Default: ""
   Domain:
     Type: String
-    Default: lab.nc2030.com
+    Default: ""
+    Description: 사용자 주소(lab-D025, 규칙은 lab-Q31). 비우면 화면 자원 없음
   OriginDomain:
     Type: String
-    Default: origin-lab.nc2030.com
+    Default: ""
+  FrontendBucketName:
+    Type: String
+    Default: ""
+  EdgeCertificateArn:
+    Type: String
+    Default: ""
+    Description: app-bird-3-app-<앱>-edge(us-east-1) 출력
+    AllowedPattern: "^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$"
   HostedZoneId:
     Type: AWS::Route53::HostedZone::Id
     Default: <HOSTED_ZONE_ID>
-  EdgeCertificateArn:
-    Type: String
-    Description: app-bird-3-app-lab-edge 스택(us-east-1) 출력 CertificateArn
-    AllowedPattern: "^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$"
-  FrontendBucketName:
-    Type: String
-    Default: <FRONTEND_BUCKET>
   OriginVerify:
     Type: String
     NoEcho: true
-    MinLength: 32
-    AllowedPattern: "^[A-Za-z0-9]+$"
-    Description: SSM /app-bird-3/origin-verify 값(스크립트가 넘김, 화면에 내지 않음)
+    Default: ""
+    Description: SSM /app-bird-3/origin-verify 값(화면 있는 앱만, 스크립트가 넘김)
+
+Conditions:
+  HasWeb: !Not [!Equals [!Ref Domain, ""]]
+  HasTable: !Not [!Equals [!Ref TableName, ""]]
 
 Resources:
   # --- 파드 역할(Pod Identity, cluster 스택이 연결) ---
@@ -35,7 +47,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      RoleName: app-bird-3-lab
+      RoleName: !Sub app-bird-3-${AppName}
       AssumeRolePolicyDocument:
         {
           "Version": "2012-10-17",
@@ -43,45 +55,31 @@ Resources:
             {
               "Sid": "EksPodIdentity",
               "Effect": "Allow",
-              "Principal": {
-                "Service": "pods.eks.amazonaws.com"
-              },
-              "Action": [
-                "sts:AssumeRole",
-                "sts:TagSession"
-              ]
+              "Principal": { "Service": "pods.eks.amazonaws.com" },
+              "Action": ["sts:AssumeRole", "sts:TagSession"]
             }
           ]
         }
-      Policies:
-        - PolicyName: app-bird-3-lab-table
-          PolicyDocument:
-            {
-              "Version": "2012-10-17",
-              "Statement": [
-                {
-                  "Sid": "LabTableOnly",
-                  "Effect": "Allow",
-                  "Action": [
-                    "dynamodb:GetItem",
-                    "dynamodb:PutItem",
-                    "dynamodb:UpdateItem",
-                    "dynamodb:DeleteItem",
-                    "dynamodb:Query",
-                    "dynamodb:Scan"
-                  ],
-                  "Resource": "arn:aws:dynamodb:ap-northeast-2:*:table/app-bird-3-data"
-                }
-              ]
-            }
+      Policies: !If
+        - HasTable
+        - - PolicyName: !Sub app-bird-3-${AppName}-table
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: AppTableOnly
+                  Effect: Allow
+                  Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:Scan]
+                  Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}
+        - !Ref AWS::NoValue
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
   # --- 원본 인증서(서울, ALB용. LB Controller가 호스트로 찾음) ---
   OriginCertificate:
     Type: AWS::CertificateManager::Certificate
+    Condition: HasWeb
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -93,11 +91,12 @@ Resources:
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
   # --- 화면 S3 ---
   FrontendBucket:
     Type: AWS::S3::Bucket
+    Condition: HasWeb
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -113,10 +112,11 @@ Resources:
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Condition: HasWeb
     Properties:
       Bucket: !Ref FrontendBucket
       PolicyDocument:
@@ -134,18 +134,20 @@ Resources:
   # --- CloudFront 정책·함수(상용 복제, app-bird-3 이름) ---
   Oac:
     Type: AWS::CloudFront::OriginAccessControl
+    Condition: HasWeb
     Properties:
       OriginAccessControlConfig:
-        Name: app-bird-3-lab-frontend
+        Name: !Sub app-bird-3-${AppName}-frontend
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
 
   ApiCachePolicy:
     Type: AWS::CloudFront::CachePolicy
+    Condition: HasWeb
     Properties:
       CachePolicyConfig:
-        Name: app-bird-3-api
+        Name: !Sub app-bird-3-${AppName}-api
         MinTTL: 0
         DefaultTTL: 0
         MaxTTL: 86400
@@ -158,9 +160,10 @@ Resources:
 
   OriginRequestPolicy:
     Type: AWS::CloudFront::OriginRequestPolicy
+    Condition: HasWeb
     Properties:
       OriginRequestPolicyConfig:
-        Name: app-bird-3-origin
+        Name: !Sub app-bird-3-${AppName}-origin
         CookiesConfig: { CookieBehavior: all }
         QueryStringsConfig: { QueryStringBehavior: all }
         HeadersConfig:
@@ -169,8 +172,9 @@ Resources:
 
   SpaFunction:
     Type: AWS::CloudFront::Function
+    Condition: HasWeb
     Properties:
-      Name: app-bird-3-spa
+      Name: !Sub app-bird-3-${AppName}-spa
       AutoPublish: true
       FunctionConfig:
         Comment: app-bird-3 SPA 대체
@@ -184,10 +188,13 @@ Resources:
 
   Distribution:
     Type: AWS::CloudFront::Distribution
+    Condition: HasWeb
+    Metadata:
+      cfn-lint: { config: { ignore_checks: [W1030] } }   # EdgeCertificateArn은 화면 없는 앱에서 비어 있을 수 있음
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: app-bird-3 lab
+        Comment: !Sub app-bird-3 ${AppName}
         Aliases: [!Ref Domain]
         DefaultRootObject: index.html
         PriceClass: PriceClass_200
@@ -201,7 +208,7 @@ Resources:
             DomainName: !GetAtt FrontendBucket.RegionalDomainName
             OriginAccessControlId: !GetAtt Oac.Id
             S3OriginConfig: { OriginAccessIdentity: "" }
-          - Id: origin-lab
+          - Id: origin
             DomainName: !Ref OriginDomain
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
@@ -212,7 +219,7 @@ Resources:
                 HeaderValue: !Ref OriginVerify
         CacheBehaviors:
           - PathPattern: /api/admin/*
-            TargetOriginId: origin-lab
+            TargetOriginId: origin
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
             CachedMethods: [GET, HEAD]
@@ -221,7 +228,7 @@ Resources:
             ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03   # SecurityHeadersPolicy
             Compress: true
           - PathPattern: /api/jobs/*
-            TargetOriginId: origin-lab
+            TargetOriginId: origin
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
             CachedMethods: [GET, HEAD]
@@ -230,7 +237,7 @@ Resources:
             ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
             Compress: true
           - PathPattern: /api/*
-            TargetOriginId: origin-lab
+            TargetOriginId: origin
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
             CachedMethods: [GET, HEAD]
@@ -252,11 +259,12 @@ Resources:
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
   # --- 사용자 주소(origin 레코드는 external-dns가 만든다) ---
   RecordA:
     Type: AWS::Route53::RecordSet
+    Condition: HasWeb
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !Ref Domain
@@ -267,6 +275,7 @@ Resources:
 
   RecordAAAA:
     Type: AWS::Route53::RecordSet
+    Condition: HasWeb
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !Ref Domain
@@ -278,8 +287,10 @@ Resources:
 Outputs:
   PodRoleArn:
     Value: !GetAtt PodRole.Arn
-    Export: { Name: app-bird-3-app-lab-role }
+    Export: { Name: !Sub "app-bird-3-app-${AppName}-role" }
   DistributionId:
+    Condition: HasWeb
     Value: !Ref Distribution
   DistributionDomain:
+    Condition: HasWeb
     Value: !GetAtt Distribution.DomainName

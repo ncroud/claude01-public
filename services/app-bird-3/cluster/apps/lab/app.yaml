@@ -2,3 +2,12 @@
 name: lab              # 앱 이름 = Application 이름, ECR app-bird-3/lab, 파드 역할 app-bird-3-lab
 namespace: app-bird-3  # 기본 규칙 lab-<앱>의 예외(lab-D026). AppProject apps의 허용 목록에 있어야 함
 ingressServices: [api]   # Ingress가 가리키는 Service. 여기에 CloudFront 비밀 헤더 조건이 붙는다(lab-D027). Ingress가 없으면 []
+# AWS 쪽(ops/up.sh → CloudFormation app·data·edge 스택, cluster 스택 Pod Identity). 없는 키는 그 자원을 만들지 않는다.
+aws:
+  serviceAccount: api          # Pod Identity: 역할 app-bird-3-lab ↔ app-bird-3/api
+  table: app-bird-3-data       # data 스택 테이블 이름(기본 app-bird-3-<앱>, lab은 처음 이름 유지). 역할에 이 테이블 권한
+  admin: true                  # 켜기 때 관리자 자동 등록(SSM /app-bird-3/lab/admin, lab-D030)
+  web:                         # 화면·CloudFront(없으면 edge·화면 자원 없음). 도메인 규칙 lab-Q31
+    domain: lab.nc2030.com
+    originDomain: origin-lab.nc2030.com
+    frontendBucket: <FRONTEND_BUCKET>

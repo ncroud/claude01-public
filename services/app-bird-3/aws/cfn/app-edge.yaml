@@ -1,11 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: app-bird-3 app lab edge (us-east-1) - CloudFront용 인증서. lab-D022, infra 10-5.
-# 스택 이름: app-bird-3-app-lab-edge, 리전 us-east-1(CloudFront 인증서는 여기에만). 출력 CertificateArn을 app-lab 스택 매개변수로 넘긴다.
+Description: app-bird-3 앱 edge(us-east-1) - CloudFront용 인증서. 화면이 있는 앱만. lab-D022, infra 10-5.
+# 스택 이름: app-bird-3-app-<앱>-edge. 출력 CertificateArn을 app 스택에 넘긴다(ops/up.sh).
 
 Parameters:
+  AppName:
+    Type: String
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
   Domain:
     Type: String
-    Default: lab.nc2030.com
   HostedZoneId:
     Type: AWS::Route53::HostedZone::Id
     Default: <HOSTED_ZONE_ID>
@@ -24,7 +26,7 @@ Resources:
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
 Outputs:
   CertificateArn:

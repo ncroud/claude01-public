@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::LanguageExtensions   # 앱 목록 반복(Fn::ForEach)
 Description: app-bird-3 cluster (서울, 켰다 껐다) - EKS, 애드온, 노드그룹, Pod Identity, 접근 항목. lab-D022·D029, runbook 4-4 B~D.
 # 스택 이름: app-bird-3-cluster. 지우기 전에 ApplicationSet apps 삭제 → ALB 0개 확인(runbook 4-4 F, infra 10-9).
-# base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 앱마다 아래 블록을 하나씩 둔다(앱 목록 = Git cluster/apps/*).
+# base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 AppIdentities 매개변수로 반복한다(앱 목록 = Git cluster/apps/*/app.yaml, ops/app-config.py가 만듦).
 
 Parameters:
   KubernetesVersion:
@@ -18,6 +19,9 @@ Parameters:
     Type: String
     Default: lab
     Description: kubectl 관리자 권한을 줄 IAM 사용자(CloudShell·aws login)
+  AppIdentities:
+    Type: CommaDelimitedList
+    Description: "앱별 Pod Identity '앱.네임스페이스.서비스계정' 목록(예 lab.app-bird-3.api). 역할은 app-bird-3-<앱>"
   DeployRoleName:
     Type: String
     Default: ""
@@ -140,18 +144,23 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
-  # 앱: lab (cluster/apps/lab/app.yaml, 역할은 app-lab 스택)
-  AppLabIdentity:
-    Type: AWS::EKS::PodIdentityAssociation
-    Properties:
-      ClusterName: !Ref Cluster
-      Namespace: app-bird-3
-      ServiceAccount: api
-      RoleArn: !ImportValue app-bird-3-app-lab-role
-      Tags:
-        - { Key: Service, Value: app-bird-3 }
-        - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+  # 앱마다 하나(역할 app-bird-3-<앱>은 app 스택이 만든다). 이름에 하이픈을 못 써서 논리 ID는 순번 대신 앱 이름 영숫자
+  Fn::ForEach::Apps:
+    - Spec
+    - !Ref AppIdentities
+    - "AppIdentity&{Spec}":
+        Type: AWS::EKS::PodIdentityAssociation
+        Properties:
+          ClusterName: !Ref Cluster
+          Namespace: !Select [1, !Split [".", !Ref Spec]]
+          ServiceAccount: !Select [2, !Split [".", !Ref Spec]]
+          RoleArn: !Sub
+            - arn:aws:iam::${AWS::AccountId}:role/app-bird-3-${App}
+            - App: !Select [0, !Split [".", !Ref Spec]]
+          Tags:
+            - { Key: Service, Value: app-bird-3 }
+            - { Key: Env, Value: lab }
+            - { Key: App, Value: !Select [0, !Split [".", !Ref Spec]] }
 
   # --- 접근 항목(infra 10-9 1번) ---
   OperatorAccess:

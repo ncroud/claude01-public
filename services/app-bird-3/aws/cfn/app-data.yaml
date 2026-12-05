@@ -1,15 +1,28 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: app-bird-3 app lab data (서울, 보존) - DynamoDB 테이블, ECR 저장소. lab-D022·D030, infra 10-8 B.
-# 스택 이름: app-bird-3-app-lab-data. 자원은 모두 Retain(스택을 지워도 남는다).
-# 테이블이 없으면 같은 이름으로 만들고(빈 테이블), 관리자는 켜기 때 SSM /app-bird-3/lab/admin으로 등록한다(lab-D030). PITR은 쓰지 않는다.
+Description: app-bird-3 앱 데이터(서울, 보존) - DynamoDB 테이블, ECR 저장소. 앱마다 하나. lab-D022·D030, infra 10-8 B.
+# 스택 이름: app-bird-3-app-<앱>-data. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/app-config.py가 넘김).
+# 자원은 모두 Retain. 테이블이 없으면 같은 이름으로 빈 테이블을 만들고, 관리자는 ops/admin-seed.py가 등록(lab-D030). PITR 없음.
+
+Parameters:
+  AppName:
+    Type: String
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+  TableName:
+    Type: String
+    Description: app.yaml aws.table. 비우면 테이블을 만들지 않는다(ECR만)
+    Default: ""
+
+Conditions:
+  HasTable: !Not [!Equals [!Ref TableName, ""]]
 
 Resources:
   Table:
     Type: AWS::DynamoDB::Table
+    Condition: HasTable
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: app-bird-3-data
+      TableName: !Ref TableName
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - { AttributeName: pk, AttributeType: S }
@@ -24,27 +37,25 @@ Resources:
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
   Repository:
     Type: AWS::ECR::Repository
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      RepositoryName: app-bird-3/lab
+      RepositoryName: !Sub app-bird-3/${AppName}
       ImageTagMutability: IMMUTABLE
       LifecyclePolicy:
         LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
-        - { Key: App, Value: lab }
+        - { Key: App, Value: !Ref AppName }
 
 Outputs:
   TableName:
+    Condition: HasTable
     Value: !Ref Table
-  TableArn:
-    Value: !GetAtt Table.Arn
-    Export: { Name: app-bird-3-app-lab-table-arn }
   RepositoryName:
     Value: !Ref Repository
