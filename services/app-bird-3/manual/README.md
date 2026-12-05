@@ -76,3 +76,9 @@ base는 지우고 새로 만들고(무료), 나머지는 가져온다(import). A
 | 7 | `curl -s -o /dev/null -w '%{http_code}\n' https://lab.nc2030.com/` → `check-keep.sh pre` | 확인 |
 | 8 | 손으로 만든 옛 인증서 2개 삭제(사용 중 아님 확인 뒤) | 정리 |
 2026-12-05 완료(옛 인증서 2개 삭제까지). `tmp-q07-*` 스크립트는 다른 앱을 옮길 때 다시 쓸 수 있어 임시로 남겨 둔다.
+
+| 스크립트 | 무엇에 썼나 | 사용법 |
+|---|---|---|
+| `tmp-q07-delete-manual-base.sh` | 손으로 만든 base 자원(VPC 등 무료 자원)을 지워, base 스택이 새로 만들 수 있게 함 | 인자 없이 실행하면 지울 목록만 보여 줌, `--apply`면 yes 확인 뒤 삭제 |
+| `tmp-q07-import.py` | 손으로 만든 자원을 지우지 않고 스택으로 가져옴(import). `data`: DynamoDB 테이블·ECR, `app`: 파드 역할·S3·OAC·캐시/요청 정책·CloudFront 함수·배포. 출력의 계정 번호는 `<ACCOUNT_ID>`로 가림 | `data\|app <앱이름>`은 미리보기, `--apply`면 실행 |
+| `tmp-q07-delete-records.sh` | 손으로 만든 Route 53 A/AAAA 레코드를 지움(레코드는 가져오기가 안 돼 스택이 새로 만들어야 함). 지우면 바로 `up.sh --only app` 실행 | `<앱이름>`은 미리보기, `--apply`면 삭제 |
