@@ -7,7 +7,7 @@
 | `build/config/` | lab 설정 덮어쓰기(`lab-overrides.yaml`, `apply_overrides.py`) | 화면 빌드, 파드 설정 생성 때 |
 | `build/frontend/` | 화면 빌드(`build.sh`) | 화면 CI |
 | `build/image/` | 서버 이미지(`Dockerfile`, arm64) | 이미지 CI |
-| `aws/cfn/` | AWS 자원 템플릿(CloudFormation, 앱 공용) | `ops/up.sh`가 배포 |
+| `aws/cfn/` | AWS 자원 템플릿(CloudFormation, 앱 공용). ECR·DynamoDB는 `app-data.yaml`, 자원별 위치표 `aws/README.md` | `ops/up.sh`가 배포 |
 | `aws/iam/` | 권한 정책 원본(템플릿과 같은지 CI가 검사) | 기록 |
 | `ops/` | **자동화**: 켜기·끄기(`up.sh`·`down.sh`, 단계 선택), `check/`(점검·검사) | 사람·나중에 GitHub Actions |
 | `manual/` | **손으로 할 때** 가이드와 임시 스크립트(단계별로 자동 대응 표시) | 사람 |
