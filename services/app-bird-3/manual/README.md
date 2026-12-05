@@ -29,7 +29,14 @@ ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp-apply.sh 
 | `check` | `bash ops/check/check-keep.sh post` |
 
 ## 항상 손 (자동화하지 않음)
-- 비밀 값: SSM `/app-bird-3/origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(runbook 4-5 B).
+- 비밀 값: 앱별 CloudFront 비밀 헤더(아래), `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(runbook 4-5 B).
+
+### 새 앱 비밀 헤더 만들기 (화면 있는 앱, 한 번)
+앱마다 값이 달라야 한다(앱끼리 원본 분리). 위치는 `python3 services/app-bird-3/ops/config.py secrets`로 확인(기본 `/app-bird-3/<앱>/origin-verify`, lab만 `/app-bird-3/origin-verify`).
+```bash
+aws ssm put-parameter --name /app-bird-3/<앱>/origin-verify --type SecureString --value "$(openssl rand -hex 24)"
+```
+값은 화면에 내지 않는다. 그 뒤 `up.sh --only app`(CloudFront에 넣음) → `--only argocd`(ALB 규칙에 넣음).
 - 비용 확인, main 병합, 처음 한 번 Q07.
 
 ## 이 폴더 파일

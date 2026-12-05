@@ -31,11 +31,17 @@ unset key
 echo "▶ 프로젝트와 ApplicationSet(레지스트리 주소는 지금 계정에서 계산)"
 reg="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
 kubectl apply -f "$here/projects.yaml"
-origin=$(aws ssm get-parameter --name /app-bird-3/origin-verify --with-decryption --query Parameter.Value --output text) \
-  || { echo "중단: SSM /app-bird-3/origin-verify 없음(runbook 4-6)" >&2; exit 1; }
-[[ $origin =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "중단: origin-verify 값 형식(영문·숫자 32자 이상)" >&2; exit 1; }
-sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRET__|$origin|" "$here/appset-apps.yaml" | kubectl apply -f -
-unset origin
+# 앱별 비밀 헤더(lab-D027): 화면 있는 앱마다 SSM 값을 읽어 "앱" "값" 쌍으로(ops/config.py secrets)
+pairs=""
+while read -r app param; do
+  [[ -n $app ]] || continue
+  v=$(aws ssm get-parameter --name "$param" --with-decryption --query Parameter.Value --output text) \
+    || { echo "중단: [$app] SSM $param 없음(manual/README 비밀 값)" >&2; exit 1; }
+  [[ $v =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "중단: [$app] $param 값 형식(영문·숫자 32자 이상)" >&2; exit 1; }
+  pairs+=" \"$app\" \"$v\""
+done < <(python3 "$here/../../ops/config.py" secrets)
+sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRETS__|${pairs# }|" "$here/appset-apps.yaml" | kubectl apply -f -
+unset pairs v
 kubectl apply -f "$here/appset-settings.yaml"
 
 echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"

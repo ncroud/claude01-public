@@ -25,12 +25,13 @@ cluster:
   deployRole: null               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
 
 secrets:                         # 비밀 값의 "위치"만(값은 SSM, 손으로 넣음)
-  originVerify: /app-bird-3/origin-verify
   deployKey: /app-bird-3/argocd/deploy-key
   # 앱 관리자: /app-bird-3/<앱>/admin (admin-set.py --save-ssm)
+  # 앱 비밀 헤더: appDefaults.web.originVerifyParam (앱마다 다른 값)
 
 # 앱 기본값: 모든 앱에 적용. 앱 app.yaml aws 블록에 같은 키를 쓰면 그 앱만 덮어쓴다(커스터마이징).
 appDefaults:
   ecrKeepImages: 30              # ECR 최근 N개 유지(lab-Q12)
   web:                           # 앱에 web 블록이 있을 때만 적용
     hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com. 다른 도메인 앱은 자기 app.yaml에서 덮어쓴다
+    originVerifyParam: /app-bird-3/{app}/origin-verify   # CloudFront→ALB 비밀 헤더 SSM 위치({app}=앱 이름). 앱마다 값이 달라 앱끼리 원본을 못 빌려 씀

@@ -2,7 +2,8 @@
 #   <앱>/kustomization.yaml(base + ingress)을 배포. 폴더를 지우면 Application과 그 자원(파드·Ingress)도 지운다(finalizer). ALB 규칙·DNS는 컨트롤러가 정리.
 # 직접 접속 차단(lab-D027): app.yaml의 ingressServices(Ingress가 가리키는 Service 이름)마다 ALB 규칙에
 #   "CloudFront가 붙인 비밀 헤더 X-Origin-Verify가 맞을 때만" 조건을 더한다. 헤더가 없으면 ALB 기본 응답 404.
-#   값은 Git에 없다: install.sh가 SSM /app-bird-3/origin-verify에서 읽어 __ORIGIN_SECRET__에 넣는다.
+#   값은 앱마다 다르고 Git에 없다: install.sh가 앱별 SSM(app.yaml web.originVerifyParam)에서 읽어 __ORIGIN_SECRETS__에
+#   "앱" "값" 쌍으로 넣는다. 앱 값이 없으면 빈 값 → 조건이 맞지 않아 막힘(닫힌 쪽으로 실패).
 # 이미지: 태그는 Git(base/kustomization.yaml, 이미지 CI가 커밋), 레지스트리 주소는 __REGISTRY__를 install.sh가 넣는다(Git에 계정 ID 없음).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -26,10 +27,11 @@ spec:
           patches:
             - target: { kind: Ingress }
               patch: |-
+                {{- $secret := get (dict __ORIGIN_SECRETS__) .name }}
                 {{- range .ingressServices }}
                 - op: add
                   path: /metadata/annotations/alb.ingress.kubernetes.io~1conditions.{{ . }}
-                  value: '[{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["__ORIGIN_SECRET__"]}}]'
+                  value: '[{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["{{ $secret }}"]}}]'
                 {{- end }}
     {{- else }}
     {}

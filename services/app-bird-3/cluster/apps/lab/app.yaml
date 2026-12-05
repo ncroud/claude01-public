@@ -13,3 +13,4 @@ aws:
     originDomain: origin-lab.nc2030.com
     frontendBucket: <FRONTEND_BUCKET>
     # hostedZoneId: settings.yaml appDefaults 값(nc2030.com)을 그대로 씀. 다른 도메인이면 여기서 덮어쓴다
+    originVerifyParam: /app-bird-3/origin-verify   # lab은 처음 만든 공용 이름을 그대로 씀(값 이동 없이). 새 앱은 기본값 /app-bird-3/<앱>/origin-verify

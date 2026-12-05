@@ -12,7 +12,7 @@
 
 ## 설계 메모
 - 역할은 base(무료 유지), cluster 스택은 비용 나는 것만.
-- 비밀 값 없음: `OriginVerify`(NoEcho)는 up.sh가 SSM `/app-bird-3/origin-verify`에서 읽어 넘긴다. 계정 ID는 `${AWS::AccountId}`.
+- 비밀 값 없음: `OriginVerify`(NoEcho)는 up.sh가 앱별 SSM(`app.yaml` `web.originVerifyParam`)에서 읽어 넘긴다. 계정 ID는 `${AWS::AccountId}`.
 - `BootstrapClusterCreatorAdminPermissions: false` + 사용자 `lab`·배포 역할 명시. CoreDNS는 노드그룹 뒤.
 - 정책은 `../iam/*.json`과 같아야 한다(`ops/check/check-cfn.py`, CI에서 검사).
 - `origin-<앱>` 레코드는 템플릿에 없다(external-dns가 만든다).

@@ -8,6 +8,7 @@ up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
   python3 config.py apps                     # aws 블록이 있는 앱 이름(한 줄에 하나)
   python3 config.py get <앱> <키>            # 앱 값(기본값 반영). 예: admin, table, web.domain
   python3 config.py identities               # cluster 스택 AppIdentities: 앱.네임스페이스.서비스계정,...
+  python3 config.py secrets                  # 앱별 비밀 헤더 SSM 이름: "<앱> <SSM 이름>"
   python3 config.py zones                    # base 스택 DnsZoneIds: 모든 앱 호스팅 영역(쉼표)
   python3 config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 config.py describe <앱>            # 이 앱의 구성 표
@@ -24,7 +25,7 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 ZONE = re.compile(r"^Z[A-Z0-9]{5,31}$")
 KEYS = {"serviceAccount", "table", "admin", "web", "ecrKeepImages"}   # 앱 aws 블록에 쓸 수 있는 키
-WEB = {"domain", "originDomain", "frontendBucket", "hostedZoneId"}
+WEB = {"domain", "originDomain", "frontendBucket", "hostedZoneId", "originVerifyParam"}
 DEFAULTABLE = {"ecrKeepImages", "web"}                                # appDefaults에 둘 수 있는 키
 BEGIN, END = "<!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->", "<!-- 구성 끝 -->"
 
@@ -52,9 +53,15 @@ def load(pf: dict) -> dict:
         base = {k: v for k, v in d.items() if k != "web"}
         if "web" in raw:                       # web 기본값은 화면이 있는 앱에만
             base["web"] = d.get("web") or {}
-        a["raw_aws"], a["aws"] = raw, merge(base, raw)
+        a["raw_aws"], a["aws"] = raw, fill(merge(base, raw), a["name"])
         out[a["name"]] = a
     return out
+
+
+def fill(v, app: str):
+    """기본값 안의 {app}을 앱 이름으로."""
+    if isinstance(v, dict): return {k: fill(x, app) for k, x in v.items()}
+    return v.replace("{app}", app) if isinstance(v, str) else v
 
 
 def dig(v, path: str):
@@ -96,10 +103,15 @@ def errors(pf: dict, apps: dict) -> list:
             if set(web) != WEB: e.append(f"{n}: web에는 {sorted(WEB)}가 모두 있어야 함(hostedZoneId는 appDefaults에서 올 수 있음)")
             for k in ("domain", "originDomain"):
                 if k in web and not HOST.match(str(web[k])): e.append(f"{n}: web.{k} 형식")
+            if "originVerifyParam" in web and not re.match(rf"^/{pf['name']}/[a-z0-9/-]+$", str(web["originVerifyParam"])): e.append(f"{n}: web.originVerifyParam은 /{pf['name']}/로 시작하는 SSM 이름")
             if "hostedZoneId" in web and not ZONE.match(str(web["hostedZoneId"])): e.append(f"{n}: web.hostedZoneId 형식")
             if "frontendBucket" in web and not str(web["frontendBucket"]).startswith(pf["name"] + "-"): e.append(f"{n}: frontendBucket은 {pf['name']}-로 시작")
     doms = [a["aws"]["web"]["domain"] for a in apps.values() if a["aws"].get("web")]
     if len(doms) != len(set(doms)): e.append("도메인이 겹침")
+    origins = [a["aws"]["web"]["originDomain"] for a in apps.values() if a["aws"].get("web")]
+    if len(origins) != len(set(origins)): e.append("원본 이름(originDomain)이 겹침: 앱마다 따로(앱끼리 원본 분리)")
+    ovs = [a["aws"]["web"]["originVerifyParam"] for a in apps.values() if a["aws"].get("web")]
+    if len(ovs) != len(set(ovs)): e.append("비밀 헤더 SSM(originVerifyParam)이 겹침: 앱마다 따로")
     # external-dns(Git, ArgoCD가 적용)가 모든 앱의 영역을 다루는지(이름은 앱 Ingress가 정하므로 목록 없음)
     v = yaml.safe_load(EXTDNS.read_text())
     zf = {x.split("=", 1)[1] for x in v.get("extraArgs") or [] if x.startswith("--zone-id-filter=")}
@@ -196,6 +208,8 @@ def main(argv):
         print("\n".join(apps))
     elif cmd == "identities":
         print(",".join(f"{n}.{a['namespace']}.{a['aws']['serviceAccount']}" for n, a in apps.items() if "serviceAccount" in a["aws"]))
+    elif cmd == "secrets":   # 화면 있는 앱의 '앱 SSM이름'(한 줄에 하나) - install.sh·check-keep이 씀
+        print("\n".join(f"{n} {a['aws']['web']['originVerifyParam']}" for n, a in apps.items() if a["aws"].get("web")))
     elif cmd == "zones":
         print(",".join(sorted({a["aws"]["web"]["hostedZoneId"] for a in apps.values() if a["aws"].get("web")})))
     elif cmd == "params":

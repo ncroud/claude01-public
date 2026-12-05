@@ -13,7 +13,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 cfg() { python3 "$here/../config.py" "$@"; }   # 값: settings.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
 _env=$(cfg env) && APPS=$(cfg apps) || { echo "값 파일 오류(python3 ops/config.py check)" >&2; exit 2; }
 eval "$_env"; unset _env; R=$AWS_REGION
-SSM_OV=$(cfg p secrets.originVerify); SSM_DK=$(cfg p secrets.deployKey)
+SSM_DK=$(cfg p secrets.deployKey)
 
 fails=()
 ok()   { printf '  ✅ %s\n' "$1"; }
@@ -31,14 +31,14 @@ has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values
 q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Name,Values="$NAME-public-*" --query 'length(Subnets)' --output text \
   && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }
 has "실행 템플릿 $NAME-node" aws ec2 describe-launch-templates --region $R --launch-template-names $NAME-node --query 'LaunchTemplates[].LaunchTemplateName' --output text
-for p in "$SSM_DK" "$SSM_OV"; do
+for p in "$SSM_DK" $(cfg secrets | cut -d" " -f2); do
   has "SSM $p" aws ssm get-parameter --region $R --name "$p" --query Parameter.Type --output text
 done
 
 echo "== B 보존 · 앱별 유지 =="
 for APP in $APPS; do
   echo "-- 앱 $APP"
-  TABLE=$(cfg get $APP table); DOMAIN=$(cfg get $APP web.domain); ORIGIN=$(cfg get $APP web.originDomain)
+  SSM_OV=$(cfg get $APP web.originVerifyParam); TABLE=$(cfg get $APP table); DOMAIN=$(cfg get $APP web.domain); ORIGIN=$(cfg get $APP web.originDomain)
   TAG=$(grep -A1 "name: $NAME/$APP\$" "$here/../../cluster/apps/$APP/base/kustomization.yaml" 2>/dev/null | sed -n 's/.*newTag: "\(.*\)"/\1/p')
   if [[ -n $TABLE ]]; then
     q "DynamoDB $TABLE" aws dynamodb describe-table --region $R --table-name $TABLE --query '[Table.TableStatus,Table.DeletionProtectionEnabled]' --output text \

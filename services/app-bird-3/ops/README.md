@@ -14,6 +14,9 @@
 - 이번 한 번만: 환경 변수 `K8S_VERSION`, `APP`.
 - 이름 `app-bird-3`는 자원 이름에 박혀 있는 정체성이라 바꾸는 값이 아니다(바꾸면 다른 플랫폼).
 
+## 준비
+CloudShell에 PyYAML이 없으면 한 번: `pip3 install --user pyyaml` (`config.py`가 씀).
+
 ## 파일
 | 파일 | 역할 |
 |---|---|
@@ -51,7 +54,7 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 처음 base 배포 전 `settings.yaml` `network.subnetCidrC·D`를 실제 값으로 채운다.
 
 ## 손으로 남는 것 (자동화하지 않음)
-- 비밀 값 넣기: SSM `origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(lab-D020).
+- 비밀 값 넣기: 앱별 SSM 비밀 헤더(`manual/README.md`), `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(lab-D020).
 - 처음 한 번 Q07(가져오기/새로 만들기), 비용 확인, main 병합.
 
 ## 앱 추가 (각 앱 README.md 맨 위 "구성" 표는 app.yaml에서 자동 생성, CI가 최신인지 검사)

@@ -40,12 +40,12 @@ step_edge() {
   done
 }
 step_app() {
-  local a cert ov=""
+  local a cert ov
   for a in $(apps); do
     params "$a" app
     if [[ -n $(cfg get "$a" web.domain) ]]; then
       cert=$(out $NAME-app-$a-edge CertificateArn "$EDGE_REGION"); [[ $cert == arn:* ]] || die "[$a] edge 스택 인증서 출력 없음(edge 단계 먼저)"
-      [[ -n $ov ]] || ov=$(aws ssm get-parameter --name "$(cfg p secrets.originVerify)" --with-decryption --query Parameter.Value --output text) || die "SSM origin-verify 없음(runbook 4-6 B)"
+      ov=$(aws ssm get-parameter --name "$(cfg get "$a" web.originVerifyParam)" --with-decryption --query Parameter.Value --output text) || die "[$a] SSM $(cfg get "$a" web.originVerifyParam) 없음(manual/README 비밀 값)"
       P+=(EdgeCertificateArn="$cert" OriginVerify="$ov")
     fi
     deploy $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
