@@ -24,4 +24,4 @@
 | [x] | 6. ArgoCD(2026-12-04 설치, 앱 3개 Synced/Healthy. 이미지 CI 47359260067 → main 태그 `db6365c` → ArgoCD가 파드 자동 교체 확인) | `infra/runbook.md` 4장 |
 | [ ] | 7. 관측 | `infra/runbook.md` 4장 |
 | [ ] | 8. Karpenter | `infra/runbook.md` 4장 |
-| [~] | 9. 삭제 → 재생성 리허설(2026-12-04 첫 삭제 완료, `check-keep.sh post` 통과. 재생성 남음. 배포 키 GitHub·SSM 삭제함 — 다음에 켤 때 유지/삭제 다시 정함(lab-D020), 그때 `check-keep.sh pre`는 키 없음으로 멈추는 게 정상) | `infra/runbook.md` 2장 |
+| [x] | 9. 삭제 → 재생성 리허설(2026-12-04 삭제, `check-keep.sh post` 통과. **2026-12-05 재생성 완료**: 배포 키 새로 만듦(클러스터 지울 때 같이 삭제, lab-D020), `up.sh --pause` 전 단계, 스팟 `c7g.large`·ALB 전용 서브넷·앱별 비밀 헤더·external-dns 확인, `/api/health` 200·ALB 직접 차단. 문제 2개: `install.sh` 옛 파일 이름 → 수정·CI 경로 검사 추가, LBC 웹훅 인증서 어긋남 → `install.sh` 자동 맞춤(troubleshooting 15). api 파드 2개로) | `infra/runbook.md` 2장 |
