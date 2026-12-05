@@ -154,6 +154,7 @@ PY
 esac
 
 cd "$repo"
+python3 services/app-bird-3/ops/app-config.py readme   # README 구성 칸(앱 구조 한눈에) 생성
 python3 services/app-bird-3/cluster/tools/check-manifests.py common
 echo
 echo "만든 폴더: services/app-bird-3/cluster/apps/$app/"

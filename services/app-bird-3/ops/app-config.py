@@ -4,7 +4,9 @@
   python3 app-config.py identities           # cluster 스택 AppIdentities: 앱.네임스페이스.서비스계정,...
   python3 app-config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 app-config.py get <앱> <키>        # 예: admin, table, web.domain
-  python3 app-config.py check                # 형식 검사(CI·up.sh 첫 단계)"""
+  python3 app-config.py describe <앱>        # 이 앱의 구성(AWS 자원·클러스터 파일) 표
+  python3 app-config.py readme               # 각 앱 README.md의 "구성" 칸을 describe 결과로 다시 씀
+  python3 app-config.py check                # 형식 검사 + README 구성 칸이 최신인지(CI·up.sh 첫 단계)"""
 import pathlib, re, sys
 import yaml
 
@@ -57,11 +59,45 @@ def params(n: str, a: dict, stack: str) -> list:
     return p
 
 
+BEGIN, END = "<!-- 구성: 자동 생성(ops/app-config.py readme), 손으로 고치지 않음 -->", "<!-- 구성 끝 -->"
+
+
+def describe(n: str, a: dict) -> str:
+    w, web = a["aws"], (a["aws"].get("web") or {})
+    d = APPS / n
+    files = sorted(str(f.relative_to(d)) for f in d.rglob("*") if f.is_file() and f.name != "README.md")
+    has = lambda b: "✅" if b else "—"
+    r = [BEGIN, f"## 구성 (`app.yaml` 기준)", "",
+         "| 부분 | 있음 | 자원 | 만드는 곳 |", "|---|---|---|---|",
+         f"| 이미지 | ✅ | ECR `app-bird-3/{n}` | `aws/cfn/app-data.yaml` |",
+         f"| 데이터 | {has('table' in w)} | {'DynamoDB `' + w['table'] + '`' if 'table' in w else '없음'} | `aws/cfn/app-data.yaml` |",
+         f"| AWS 권한 | {has('serviceAccount' in w)} | {'역할 `app-bird-3-' + n + '` ↔ `' + a['namespace'] + '/' + str(w['serviceAccount']) + '`' if 'serviceAccount' in w else '없음'} | `aws/cfn/app.yaml` + `cluster.yaml` |",
+         f"| 관리자 자동 등록 | {has(w.get('admin'))} | {'SSM `/app-bird-3/' + n + '/admin`' if w.get('admin') else '없음'} | `ops/up.sh` admin |",
+         f"| 화면·CDN | {has(bool(web))} | {'`' + web['domain'] + '` → CloudFront → S3 `' + web['frontendBucket'] + '`' if web else '없음'} | `aws/cfn/app.yaml`, `app-edge.yaml` |",
+         f"| API 공개 | {has(bool(a.get('ingressServices')))} | {'`' + web.get('domain', '?') + '/api` → CloudFront → `' + web.get('originDomain', '?') + '`(ALB) → Service ' + ', '.join(a['ingressServices']) if a.get('ingressServices') else '없음(클러스터 안에서만)'} | `ingress/`(LB Controller·external-dns) |",
+         "", f"클러스터 안(네임스페이스 `{a['namespace']}`, ArgoCD가 Git에서 올림): " + ", ".join(f"`{f}`" for f in files), END]
+    return "\n".join(r)
+
+
+def readme_ok(n: str, a: dict, write=False) -> bool:
+    f = APPS / n / "README.md"
+    t = f.read_text() if f.exists() else f"# 앱 `{n}`\n"
+    new = describe(n, a)
+    if BEGIN in t:
+        out = t[:t.index(BEGIN)] + new + t[t.index(END) + len(END):]
+    else:
+        lines = t.split("\n", 1)
+        out = lines[0] + "\n\n" + new + "\n" + ("\n" + lines[1] if len(lines) > 1 else "")
+    if write and out != t: f.write_text(out)
+    return out == t
+
+
 def main(argv):
     apps = load()
     cmd = argv[0] if argv else "check"
     if cmd == "check":
         e = errors(apps)
+        if not e: e += [f"{n}: README.md 구성 칸이 오래됨 → python3 services/app-bird-3/ops/app-config.py readme" for n, a in apps.items() if not readme_ok(n, a)]
         for x in e: print("❌", x)
         if not e: print(f"✅ 앱 {len(apps)}개: {', '.join(apps) or '-'}")
         return 1 if e else 0
@@ -77,6 +113,11 @@ def main(argv):
         for k in argv[2].split("."):
             v = (v or {}).get(k, "") if isinstance(v, dict) else ""
         print("true" if v is True else "" if v in (False, None) else v)
+    elif cmd == "describe":
+        print(describe(argv[1], apps[argv[1]]))
+    elif cmd == "readme":
+        for n, a in apps.items():
+            print(("그대로 " if readme_ok(n, a, write=True) else "갱신 ") + n)
     else:
         print(__doc__); return 2
     return 0

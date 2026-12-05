@@ -42,7 +42,7 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 - 비밀 값 넣기: SSM `origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(lab-D020).
 - 처음 한 번 Q07(가져오기/새로 만들기), 비용 확인, main 병합.
 
-## 앱 추가
+## 앱 추가 (각 앱 README.md 맨 위 "구성" 표는 app.yaml에서 자동 생성, CI가 최신인지 검사)
 1. `bash services/app-bird-3/cluster/tools/add-app.sh <앱> ...` → 새 `app.yaml`의 `aws:` 블록에서 필요한 줄 주석 해제.
 2. `python3 services/app-bird-3/ops/app-config.py check`
 3. `APP=<앱> bash services/app-bird-3/ops/up.sh --only data,edge,app` → 클러스터가 켜져 있으면 `--only cluster`(Pod Identity 추가).
