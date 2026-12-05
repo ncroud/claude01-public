@@ -92,6 +92,8 @@ def main(argv):
     t = yaml.load((SVC / "aws" / "cfn" / TPL[stack]).read_text(), Loader=CfnLoader)
     t["Resources"] = {k: v for k, v in t["Resources"].items() if k in m}
     t.pop("Outputs", None)   # 출력은 다음 up.sh 단계(일반 배포)가 더한다
+    if "SpaFunction" in t["Resources"]:   # 함수는 이름으로 찾아 가져온다 → 손으로 만든 실제 이름을 넣는다(새 이름으로 바꾸는 것은 다음 up.sh)
+        t["Resources"]["SpaFunction"]["Properties"]["Name"] = m["SpaFunction"][2].rsplit("/", 1)[1]
     for r in t["Resources"].values():   # 가져오기는 모든 자원에 DeletionPolicy가 있어야 한다(지우지 않게 Retain)
         r.setdefault("DeletionPolicy", "Retain")
     params = dict(p.split("=", 1) for p in config.params(app, a, stack))
