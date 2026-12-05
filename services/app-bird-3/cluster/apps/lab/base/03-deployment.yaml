@@ -10,11 +10,11 @@ metadata:
   namespace: app-bird-3
   labels: { app: api }
 spec:
-  replicas: 1
+  replicas: 2   # 사용자 2026-12-05: 파드 하나가 죽거나 배포 중에도 다른 파드가 받음. c7g.large 한 노드에 2개까지(lab-Q24 실험)
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
-    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }   # 하나 내리고 하나 올림(노드 1대에 3개는 자리 부족)
   selector:
     matchLabels: { app: api }
   template:
