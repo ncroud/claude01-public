@@ -11,6 +11,7 @@ on:
       - services/app-bird-3/cluster/**
       - services/app-bird-3/aws/**
       - services/app-bird-3/ops/**
+      - services/app-bird-3/platform.yaml
       - services/app-bird-3/build/config/**
       - services/app-bird-2/config/**
       - services/app-bird-2/backend/tools/**
@@ -39,7 +40,7 @@ jobs:
         run: bash services/app-bird-3/cluster/tools/make-settings.sh --check
       - name: 앱 AWS 값(app.yaml aws 블록)·템플릿 정책 일치
         run: |
-          python3 services/app-bird-3/ops/app-config.py check
+          python3 services/app-bird-3/ops/config.py check
           python3 services/app-bird-3/ops/check/check-cfn.py
           bash -n services/app-bird-3/ops/up.sh && bash -n services/app-bird-3/ops/down.sh
       - name: CloudFormation 문법(cfn-lint)
