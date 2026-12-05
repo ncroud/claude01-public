@@ -9,7 +9,7 @@ import builtins, json, pathlib, re, subprocess, sys, time
 import boto3, yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
-SVC = HERE.parent
+SVC = HERE.parent.parent
 sys.path.insert(0, str(SVC / "ops"))
 import config  # noqa: E402  (settings.yaml + app.yaml)
 

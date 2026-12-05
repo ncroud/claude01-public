@@ -3,7 +3,7 @@
 #   bash tmp-q07-delete-records.sh <앱>           # 미리보기
 #   bash tmp-q07-delete-records.sh <앱> --apply   # 삭제(바로 다음에 up.sh --only app을 실행해야 한다: 그 사이 도메인이 안 열림)
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"; cfg() { python3 "$here/../ops/config.py" "$@"; }
+here="$(cd "$(dirname "$0")" && pwd)"; cfg() { python3 "$here/../../ops/config.py" "$@"; }
 app=${1:?사용: bash tmp-q07-delete-records.sh <앱> [--apply]}
 d=$(cfg get "$app" web.domain); z=$(cfg get "$app" web.hostedZoneId)
 [[ -n $d && -n $z ]] || { echo "중단: $app 화면 도메인 없음" >&2; exit 1; }

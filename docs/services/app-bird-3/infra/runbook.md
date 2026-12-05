@@ -66,7 +66,7 @@ deploy-stack.sh <스택>
 ```
 - 수동 설치 → CloudFormation 전환은 import로 한다(기존 자원을 새로 만들지 않고 스택에 편입).
 - 클러스터 안은 `helm upgrade --install`과 ArgoCD로 멱등하게 둔다.
-- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/manual/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/manual/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
+- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/manual/tmp/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/manual/tmp/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
 
 ## 4. 단계별 수동 설치 순서
 화면은 클러스터 없이도 뜨므로 먼저 만든다(사용자 2026-12-03). `/api`는 5단계 전까지 응답이 없다(안내 방식 lab-Q06).
@@ -155,7 +155,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
      - 작업 브랜치를 시험할 때: `git fetch -q --depth 1 origin <브랜치> && git checkout -q FETCH_HEAD`
   1-1. 켜기 전 점검: `bash services/app-bird-3/ops/check/check-keep.sh pre` → `결과: 모두 통과(pre)`(2026-12-04 통과)
   2. (건너뜀) 서버 검사 `--dry-run=server`는 네임스페이스를 만들지 않아 처음엔 `namespaces "app-bird-3" not found`로 실패한다(2026-12-04). 문법은 매니페스트 CI가 이미 검사한다.
-  3. 적용: `bash services/app-bird-3/manual/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
+  3. 적용: `bash services/app-bird-3/manual/tmp/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
   4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
 - arm64 실행 확인(2026-12-03, 클러스터 없이): 파드 실행 파일을 arm64로 빌드해 QEMU로 lab 설정과 함께 실행. 헬스, 동기 계산(π(10^10)=455052511), 비동기 작업(π(10^11)=4118054813), 종료 신호 정리 모두 정상. 이미지 자체(distroless)는 클러스터에서 처음 확인한다(이 환경의 이미지 빌드는 프록시 때문에 실패).
 - 파드 역할(Pod Identity)은 3단계에서 만든다: 역할 `app-bird-3-lab`, 테이블 `app-bird-3-data`만 읽기·쓰기, 네임스페이스 `app-bird-3`·서비스 계정 `api`에 연결.

@@ -17,7 +17,7 @@
 | `admin` | `admin-set.py`로 관리자 등록(runbook 4-4) | 로그인 됨 |
 | `verify` | `curl https://<도메인>/api/health` → 200, ALB 직접 curl → 종료 코드 28 | |
 
-ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp-apply.sh lab [태그]`.
+ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp/tmp-apply.sh lab [태그]`.
 
 ## 끄기
 | 자동 단계 | 손으로 하는 방법 |
@@ -67,12 +67,12 @@ base는 지우고 새로 만들고(무료), 나머지는 가져온다(import). A
 | 순서 | 명령(저장소 맨 위) | 하는 일 |
 |---|---|---|
 | 0 | (루트) `lab-operators-policy`를 `manual/iam/lab-operators-policy.json`으로 갱신 | 스택 `app-bird-3-*` 변경 허용 |
-| 1 | `bash services/app-bird-3/manual/tmp-q07-delete-manual-base.sh [--apply]` | 손 base 삭제 |
+| 1 | `bash services/app-bird-3/manual/tmp/tmp-q07-delete-manual-base.sh [--apply]` | 손 base 삭제 |
 | 2 | `bash services/app-bird-3/ops/up.sh --only base` | base 스택 생성 |
-| 3 | `python3 services/app-bird-3/manual/tmp-q07-import.py data lab [--apply]` → `up.sh --only data` | 테이블·ECR 가져오기 → 템플릿 값 맞춤 |
+| 3 | `python3 services/app-bird-3/manual/tmp/tmp-q07-import.py data lab [--apply]` → `up.sh --only data` | 테이블·ECR 가져오기 → 템플릿 값 맞춤 |
 | 4 | `up.sh --only edge` | us-east-1 새 인증서(자동 DNS 검증) |
-| 5 | `python3 services/app-bird-3/manual/tmp-q07-import.py app lab [--apply]` | 역할·S3·CloudFront 가져오기 |
-| 6 | `bash services/app-bird-3/manual/tmp-q07-delete-records.sh lab --apply` → 바로 `up.sh --only app` | lab 레코드 다시 만들기, 새 인증서로 교체(도메인 5~15분 끊김) |
+| 5 | `python3 services/app-bird-3/manual/tmp/tmp-q07-import.py app lab [--apply]` | 역할·S3·CloudFront 가져오기 |
+| 6 | `bash services/app-bird-3/manual/tmp/tmp-q07-delete-records.sh lab --apply` → 바로 `up.sh --only app` | lab 레코드 다시 만들기, 새 인증서로 교체(도메인 5~15분 끊김) |
 | 7 | `curl -s -o /dev/null -w '%{http_code}\n' https://lab.nc2030.com/` → `check-keep.sh pre` | 확인 |
 | 8 | 손으로 만든 옛 인증서 2개 삭제(사용 중 아님 확인 뒤) | 정리 |
 2026-12-05 완료(옛 인증서 2개 삭제까지). `tmp-q07-*` 스크립트는 다른 앱을 옮길 때 다시 쓸 수 있어 임시로 남겨 둔다.
