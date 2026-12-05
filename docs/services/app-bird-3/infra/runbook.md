@@ -1,10 +1,21 @@
 # app-bird-3 구성 절차
 
-> 상태: **제안** | 위치: `docs/services/app-bird-3/infra/` | 원칙: 수동 설치 → 기록 → 템플릿화 → 삭제 → 재생성 → 같은 동작 확인. "내린다"는 클러스터 삭제(되돌릴 수 있음)인지 남겨 두는 스택 삭제(데이터 영향)인지 먼저 묻는다.
+> 상태: **사용 중**(2026-12-05 정리) | 위치: `docs/services/app-bird-3/infra/`
+> 읽는 순서: **평소에는 1장(켜기)·2장(끄기)만** 본다(자동). 0장은 처음 한 번(손). 4장은 자동화 전 손 설치 기록이며, 손으로 할 때 `services/app-bird-3/manual/README.md` 표가 단계별로 여기를 가리킨다.
+> "내린다"는 클러스터 삭제(되돌릴 수 있음)인지 남겨 두는 스택 삭제(데이터 영향)인지 먼저 묻는다.
+
+| 장 | 내용 | 자동/손 | 언제 |
+|---|---|---|---|
+| 0 | 이름·태그, IAM·비용·CI 준비 | 손 | 처음 한 번 |
+| 1 | 켜기 `ops/up.sh` | 자동 | 테스트할 때마다 |
+| 2 | 끄기 `ops/down.sh` | 자동 (+손: 배포 키) | 테스트 끝날 때 |
+| 3 | 스크립트 규칙 | — | 스크립트 고칠 때 |
+| 4 | 자동화 전 손 설치 기록(콘솔 절차), 4-5 배포 키, 4-6 비밀 헤더 | 손 | 손으로 할 때·비밀 값 |
+| 5~6 | 확인 필요, 실제 값 기록 | — | 참고 |
 
 ## 0. 이름·태그 규칙
-- 스택: `lab-cert`(us-east-1), `lab-base`, `lab-cluster`(서울).
-- 태그: `Service=app-bird-3`, `Env=lab`, `ManagedBy=cloudformation|manual|argocd`.
+- 스택(서울): `app-bird-3-base`(VPC·역할·실행 템플릿), `app-bird-3-app-<앱>-data`(테이블·ECR, 보존), `app-bird-3-app-<앱>`(파드 역할·원본 인증서·S3·CloudFront·레코드), `app-bird-3-cluster`(EKS, 켤 때마다). us-east-1: `app-bird-3-app-<앱>-edge`(CloudFront 인증서). 템플릿 `services/app-bird-3/aws/cfn/`.
+- 태그: `Service=app-bird-3`, `Env=lab`, 앱 자원은 `App=<앱>`(비용 할당 태그 활성화 2026-12-05).
 - 데이터 자원(S3, DynamoDB, ECR)은 `DeletionPolicy: Retain`.
 
 ## 0-1. IAM 준비 (루트, 한 번)
@@ -33,29 +44,29 @@
 6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, 첫 빌드 14.98MB, arm64). 실행 요약에 캐시 적중 여부가 나온다.
 7. ECR 수명 주기(한 번): `services/app-bird-3/manual/README.md` — 최근 30개만 유지(lab-Q12).
 
-## 1. 만들기
-**처음 한 번 (남겨 두는 스택)**
-1. `lab-cert` 배포(us-east-1) → 인증서 발급 확인
-2. `lab-base` 배포 → `lab.nc2030.com` 화면(S3) 확인
+## 1. 켜기 (자동, 테스트할 때마다)
+CloudShell(서울, 사용자 `lab`), 저장소 폴더에서:
+```bash
+cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
+```
+- 처음 보거나 바뀐 게 많으면 `--pause`(단계마다 Enter/s/q). 단계만 고르기 `--only`·`--from`·`--skip`, 목록 `--list`(`services/app-bird-3/ops/README.md`).
+- 단계: check → base → data → edge → app → **cluster(여기부터 비용, 15~20분)** → kubeconfig → argocd → admin → verify. 전체 약 30분.
+- 끝 확인: `verify`가 `https://<도메인>/api/health` 200, ALB 직접 접속 막힘.
+- 준비물: SSM 배포 키(없으면 check가 멈춤 → 4-5 B로 새로 만듦), 앱별 비밀 헤더(4-6).
+- 오류: `troubleshooting.md`(예: 15번 LBC 웹훅 인증서는 `install.sh`가 자동으로 맞춤).
 
-**테스트할 때마다**
-3. `lab-cluster` 배포 → `aws eks update-kubeconfig` → `kubectl get nodes`
-4. 스크립트: ArgoCD 설치(`helm upgrade --install`) → Git 연결
-5. ArgoCD 동기화 확인: LB Controller → external-dns → 앱 → 관측 → (Karpenter)
-6. `origin-lab`이 새 ALB를 가리키는지, `lab.nc2030.com/api` 응답 확인
-
-## 2. 지우기 (테스트 종료)
-1. NodePool 삭제 → Karpenter EC2가 모두 종료됐는지 확인
-2. Ingress 삭제 → ALB가 사라졌는지 확인
-3. PVC 삭제 → EBS 볼륨이 사라졌는지 확인
-4. `lab-cluster` 스택 삭제
-5. 남은 과금 자원 확인: EC2, ELB, EBS, ENI, EIP(`Service=app-bird-3` 태그와 VPC 기준). 무엇이 남을 수 있는지는 `infra/infrastructure.md` 2-1장
-
-`lab-base`·`lab-cert`는 지우지 않는다. 지울 때는 사용자 허락 후, Retain 자원(S3, DynamoDB, ECR)은 따로 판단한다.
+## 2. 끄기 (자동 + 손 하나)
+```bash
+cd ~/claude01 && bash services/app-bird-3/ops/down.sh
+```
+- 단계: apps(ApplicationSet 삭제 → ALB 정리 시작) → alb(0개 대기) → dns(`origin-<앱>` 레코드 삭제 확인) → cluster(스택 삭제) → check(`check-keep.sh post`, 남을 위험 0개).
+- **손**: 오래 끌 때는 배포 키를 지운다(lab-D020): GitHub `claude01` → Settings → Deploy keys → `argocd-app-bird-3` 삭제, SSM `/app-bird-3/argocd/deploy-key` 삭제. 곧 다시 켤 거면 남겨 둔다.
+- 남는 것(보존): base·data·edge·app 스택(무료이거나 월 1달러 미만). 지우려면 사용자 허락 후, Retain 자원(S3, DynamoDB, ECR)은 따로 판단한다.
 
 ## 3. 멱등 스크립트 규칙 (lab-D010)
+스택 배포는 `services/app-bird-3/ops/steps.sh`의 공통 함수가 한다.
 ```
-deploy-stack.sh <스택>
+스택 배포(steps.sh)
   ├─ 상태 확인
   │    ROLLBACK_COMPLETE      → 지우고 다시 생성
   │    UPDATE_ROLLBACK_FAILED → 멈추고 알림(사람이 판단)
@@ -68,7 +79,9 @@ deploy-stack.sh <스택>
 - 클러스터 안은 `helm upgrade --install`과 ArgoCD로 멱등하게 둔다.
 - **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/manual/tmp/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/manual/tmp/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
 
-## 4. 단계별 수동 설치 순서
+## 4. (손) 자동화 전 단계별 설치 기록
+> 평소에는 1·2장을 쓴다. 이 장은 처음에 콘솔로 만든 기록이고, 손으로 할 때 단계별 참고다. 자동 단계와 대응은 `services/app-bird-3/manual/README.md` 표. 스택 이름은 0장이 최신이다(아래 `lab-cert`·`lab-base`·`lab-cluster`는 옛 이름).
+
 화면은 클러스터 없이도 뜨므로 먼저 만든다(사용자 2026-12-03). `/api`는 5단계 전까지 응답이 없다(안내 방식 lab-Q06).
 
 | 단계 | 내용 | 템플릿화 |
@@ -260,7 +273,7 @@ aws ec2 describe-managed-prefix-lists --region ap-northeast-2 --filters Name=pre
 3. 값 바꾸기(유출 의심 시): SSM 값 변경 → CloudFront 헤더 변경 → `bash install.sh` 다시 실행(ApplicationSet 갱신). 바꾸는 몇 분 동안 `/api`가 404일 수 있다.
 
 ## 4-7. 문제가 생기면
-- `docs/services/app-bird-3/infra/troubleshooting.md`(실제로 겪은 문제 13개: 증상·원인·확인·해결).
+- `docs/services/app-bird-3/infra/troubleshooting.md`(실제로 겪은 문제: 증상·원인·확인·해결).
 
 ## 5. 확인 필요
 - `docs/services/app-bird-3/open-items.md` B장.
