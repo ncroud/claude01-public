@@ -42,7 +42,7 @@ while read -r app param; do
 done < <(python3 "$here/../../ops/config.py" secrets)
 sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRETS__|${pairs# }|" "$here/appset-apps.yaml" | kubectl apply -f -
 unset pairs v
-kubectl apply -f "$here/appset-settings.yaml"
+kubectl apply -f "$here/appset-platform.yaml"
 
 echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"
 for f in "$here"/../apps/*/app.yaml; do
