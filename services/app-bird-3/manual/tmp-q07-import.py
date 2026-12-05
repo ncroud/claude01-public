@@ -104,12 +104,12 @@ def main(argv):
             Name=a["aws"]["web"]["originVerifyParam"], WithDecryption=True)["Parameter"]["Value"]
     cfn = boto3.client("cloudformation", region_name=pf["region"])
     cs = f"q07-import-{int(time.time())}"
+    # 스택 태그는 가져오기 때 붙일 수 없다(ValidationError). 다음 up.sh 단계(deploy --tags)가 붙인다
     cfn.create_change_set(
         StackName=name, ChangeSetName=cs, ChangeSetType="IMPORT", TemplateBody=json.dumps(t),
         Capabilities=["CAPABILITY_NAMED_IAM"],
         Parameters=[{"ParameterKey": k, "ParameterValue": v} for k, v in params.items()],
         ResourcesToImport=[{"ResourceType": typ, "LogicalResourceId": k, "ResourceIdentifier": {key: val}} for k, (typ, key, val) in m.items()],
-        Tags=[{"Key": k, "Value": str(v)} for k, v in pf["tags"].items()],
     )
     params.pop("OriginVerify", None)
     print("변경 세트 만드는 중...")
