@@ -6,40 +6,41 @@
 #   --pause           단계마다 물어봄(Enter 실행 / s 건너뜀 = 그 단계는 손으로 / q 그만)
 #   --only a,b        그 단계만      --skip a,b  그 단계 빼고(손으로 할 때)
 #   --from a / --to a 어디서부터·어디까지      --dry-run  실행하지 않고 순서만
-#   환경 변수: APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(없으면 EKS 기본 버전), SUBNET_C·SUBNET_D(base 첫 배포), DEPLOY_ROLE(배포 역할 접근 항목)
-#   앱 목록·값의 출처는 cluster/apps/<앱>/app.yaml의 aws 블록 하나뿐(ops/app-config.py).
+#   값: 공통 services/app-bird-3/platform.yaml, 앱별 cluster/apps/<앱>/app.yaml(aws). 보기: python3 services/app-bird-3/ops/config.py show
+#   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(platform.yaml cluster.kubernetesVersion보다 우선)
 # 비용: cluster 단계부터 시간당 약 0.22달러(infra 10-8). 모든 단계는 다시 돌려도 결과가 같다.
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
 
 step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 비밀이 있나. 없으면 비용 나기 전에 멈춘다
-  python3 "$OPS/app-config.py" check || die "app.yaml aws 블록 오류"
+  cfg check || die "app.yaml aws 블록 오류"
   bash "$SVC/ops/check/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
 }
 step_base() {
   local p=()
-  stack_exists $NAME-base || { [[ -n ${SUBNET_C:-} && -n ${SUBNET_D:-} ]] || die "base 첫 배포는 SUBNET_C·SUBNET_D 필요(cfn/README 가져오기 메모)"; }
-  [[ -n ${SUBNET_C:-} ]] && p+=(SubnetCidrC="$SUBNET_C" SubnetCidrD="$SUBNET_D")
-  p+=(DnsZoneIds="$(python3 "$OPS/app-config.py" zones)")
+  local c d; c=$(cfg p network.subnetCidrC); d=$(cfg p network.subnetCidrD)
+  stack_exists $NAME-base || { [[ -n $c && -n $d ]] || die "base 첫 배포는 platform.yaml network.subnetCidrC·D 필요(cfn/README 가져오기 메모)"; }
+  [[ -n $c ]] && p+=(SubnetCidrC="$c" SubnetCidrD="$d")
+  p+=(VpcCidr="$(cfg p network.vpcCidr)" DnsZoneIds="$(cfg zones)")
   deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
 }
-# 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/app-config.py). APP=<앱>을 주면 그 앱만.
-apps() { if [[ -n ${APP:-} ]]; then echo "$APP"; else python3 "$OPS/app-config.py" apps; fi; }
-params() { mapfile -t P < <(python3 "$OPS/app-config.py" params "$1" "$2"); }
+# 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/config.py). APP=<앱>을 주면 그 앱만.
+apps() { if [[ -n ${APP:-} ]]; then echo "$APP"; else cfg apps; fi; }
+params() { mapfile -t P < <(cfg params "$1" "$2"); }
 step_data() { local a; for a in $(apps); do params "$a" data; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"; done; }
 step_edge() {
   local a; for a in $(apps); do
-    [[ -n $(python3 "$OPS/app-config.py" get "$a" web.domain) ]] || { echo "   [$a] 화면 없음 → 건너뜀"; continue; }
-    params "$a" edge; deploy $NAME-app-$a-edge app-edge.yaml us-east-1 "${P[@]}"
+    [[ -n $(cfg get "$a" web.domain) ]] || { echo "   [$a] 화면 없음 → 건너뜀"; continue; }
+    params "$a" edge; deploy $NAME-app-$a-edge app-edge.yaml "$EDGE_REGION" "${P[@]}"
   done
 }
 step_app() {
   local a cert ov=""
   for a in $(apps); do
     params "$a" app
-    if [[ -n $(python3 "$OPS/app-config.py" get "$a" web.domain) ]]; then
-      cert=$(out $NAME-app-$a-edge CertificateArn us-east-1); [[ $cert == arn:* ]] || die "[$a] edge 스택 인증서 출력 없음(edge 단계 먼저)"
-      [[ -n $ov ]] || ov=$(aws ssm get-parameter --name /$NAME/origin-verify --with-decryption --query Parameter.Value --output text) || die "SSM origin-verify 없음(runbook 4-6 B)"
+    if [[ -n $(cfg get "$a" web.domain) ]]; then
+      cert=$(out $NAME-app-$a-edge CertificateArn "$EDGE_REGION"); [[ $cert == arn:* ]] || die "[$a] edge 스택 인증서 출력 없음(edge 단계 먼저)"
+      [[ -n $ov ]] || ov=$(aws ssm get-parameter --name "$(cfg p secrets.originVerify)" --with-decryption --query Parameter.Value --output text) || die "SSM origin-verify 없음(runbook 4-6 B)"
       P+=(EdgeCertificateArn="$cert" OriginVerify="$ov")
     fi
     deploy $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
@@ -47,12 +48,15 @@ step_app() {
   unset ov P
 }
 step_cluster() {
-  local v=${K8S_VERSION:-}
+  local v=${K8S_VERSION:-$(cfg p cluster.kubernetesVersion)} role
   [[ -z $v ]] && stack_exists $NAME-cluster && v=$(aws cloudformation describe-stacks --stack-name $NAME-cluster --query "Stacks[0].Parameters[?ParameterKey=='KubernetesVersion'].ParameterValue" --output text)
   [[ -z $v ]] && v=$(aws eks describe-cluster-versions --default-only --query 'clusterVersions[0].clusterVersion' --output text)
   echo "   Kubernetes $v, 약 15~20분(EKS → 애드온 → 노드그룹 → CoreDNS)"
-  local ids; ids=$(python3 "$OPS/app-config.py" identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
-  deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" ${DEPLOY_ROLE:+DeployRoleName=$DEPLOY_ROLE}
+  local ids; ids=$(cfg identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
+  role=$(cfg p cluster.deployRole)
+  deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" \
+    NodeInstanceType="$(cfg p cluster.nodeType)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
+    OperatorUserName="$(cfg p cluster.operator)" ${role:+DeployRoleName=$role}
 }
 step_kubeconfig() {
   aws eks update-kubeconfig --name $NAME >/dev/null
@@ -62,14 +66,14 @@ step_kubeconfig() {
 step_argocd() { bash "$SVC/cluster/argocd/install.sh"; }
 step_admin() {
   local a; for a in $(apps); do
-    [[ $(python3 "$OPS/app-config.py" get "$a" admin) == true ]] || continue
-    python3 "$OPS/admin-seed.py" "$a" "$(python3 "$OPS/app-config.py" get "$a" table)"
+    [[ $(cfg get "$a" admin) == true ]] || continue
+    NAME=$NAME python3 "$OPS/admin-seed.py" "$a" "$(cfg get "$a" table)"
   done
 }
 step_verify() {   # 화면 있는 앱마다 https://<도메인>/api/health 200, 그리고 공유 ALB 직접 접속은 막혀야 함
   local a d i code h
   for a in $(apps); do
-    d=$(python3 "$OPS/app-config.py" get "$a" web.domain); [[ -n $d ]] || continue
+    d=$(cfg get "$a" web.domain); [[ -n $d ]] || continue
     echo "   [$a] ALB·DNS 기다림(최대 6분)"
     for i in $(seq 1 36); do code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$d/api/health" || true); [[ $code == 200 ]] && break; sleep 10; done
     [[ $code == 200 ]] && echo "   ✅ [$a] https://$d/api/health 200" || die "[$a] /api/health $code(troubleshooting.md 2·3)"

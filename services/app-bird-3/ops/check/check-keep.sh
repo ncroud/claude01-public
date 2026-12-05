@@ -9,11 +9,11 @@ set -uo pipefail
 mode=${1:?사용: bash check-keep.sh pre|post}
 [[ $mode == pre || $mode == post ]] || { echo "사용: bash check-keep.sh pre|post" >&2; exit 2; }
 
-R=ap-northeast-2
-NAME=app-bird-3
 here="$(cd "$(dirname "$0")" && pwd)"
-cfg() { python3 "$here/../app-config.py" "$@"; }   # 앱 목록·값: cluster/apps/<앱>/app.yaml aws 블록
-APPS=$(cfg apps) || { echo "app.yaml 형식 오류(python3 ops/app-config.py check)" >&2; exit 2; }
+cfg() { python3 "$here/../config.py" "$@"; }   # 값: platform.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
+_env=$(cfg env) && APPS=$(cfg apps) || { echo "값 파일 오류(python3 ops/config.py check)" >&2; exit 2; }
+eval "$_env"; unset _env; R=$AWS_REGION
+SSM_OV=$(cfg p secrets.originVerify); SSM_DK=$(cfg p secrets.deployKey)
 
 fails=()
 ok()   { printf '  ✅ %s\n' "$1"; }
@@ -31,7 +31,7 @@ has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values
 q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Name,Values="$NAME-public-*" --query 'length(Subnets)' --output text \
   && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }
 has "실행 템플릿 $NAME-node" aws ec2 describe-launch-templates --region $R --launch-template-names $NAME-node --query 'LaunchTemplates[].LaunchTemplateName' --output text
-for p in /$NAME/argocd/deploy-key /$NAME/origin-verify; do
+for p in "$SSM_DK" "$SSM_OV"; do
   has "SSM $p" aws ssm get-parameter --region $R --name "$p" --query Parameter.Type --output text
 done
 
@@ -51,11 +51,11 @@ for APP in $APPS; do
   fi
   [[ -n $DOMAIN ]] || continue
   has "서울 인증서 $ORIGIN(발급됨)" aws acm list-certificates --region $R --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='$ORIGIN'].DomainName" --output text
-  has "us-east-1 인증서 $DOMAIN(발급됨)" aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='$DOMAIN'].DomainName" --output text
+  has "$EDGE_REGION 인증서 $DOMAIN(발급됨)" aws acm list-certificates --region $EDGE_REGION --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='$DOMAIN'].DomainName" --output text
   dist=$(aws cloudfront list-distributions --query "DistributionList.Items[?Aliases.Items[0]=='$DOMAIN'].Id" --output text 2>/dev/null)
   if [[ $dist =~ ^E[A-Z0-9]+$ ]]; then
     ok "CloudFront $DOMAIN"
-    want=$(aws ssm get-parameter --region $R --name /$NAME/origin-verify --with-decryption --query Parameter.Value --output text 2>/dev/null)
+    want=$(aws ssm get-parameter --region $R --name "$SSM_OV" --with-decryption --query Parameter.Value --output text 2>/dev/null)
     got=$(aws cloudfront get-distribution-config --id "$dist" --query "DistributionConfig.Origins.Items[?DomainName=='$ORIGIN'] | [0].CustomHeaders.Items[?HeaderName=='X-Origin-Verify'] | [0].HeaderValue" --output text 2>/dev/null)
     [[ -n $want && $got == "$want" ]] && ok "CloudFront 비밀 헤더 = SSM 값" || bad "[$APP] CloudFront 비밀 헤더: 없거나 SSM 값과 다름(runbook 4-6 C)"
     unset want got

@@ -1,6 +1,6 @@
 # app-bird-3 CloudFormation 템플릿
 
-손으로 만든 자원(runbook 4-2·4-4, 2026-12-03~04 실측)을 옮긴 템플릿. **앱 이름이 들어간 파일은 없다**: 앱별 값은 `cluster/apps/<앱>/app.yaml`의 `aws:` 블록 한 곳에 두고, `ops/up.sh`가 읽어서 매개변수로 넘긴다(`ops/app-config.py`).
+손으로 만든 자원(runbook 4-2·4-4, 2026-12-03~04 실측)을 옮긴 템플릿. **앱 이름이 들어간 파일은 없다**: 템플릿에는 값(기본값)이 없다. 공통값은 `../../platform.yaml`, 앱별 값은 `cluster/apps/<앱>/app.yaml`의 `aws:`에 두고, `ops/up.sh`가 `ops/config.py`로 읽어 매개변수로 넘긴다.
 
 | 파일 | 스택 이름 | 리전 | 내용 | 수명 |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@
 
 ## 검사 (CI `app-bird-3-manifests`가 같은 것을 돌림)
 ```bash
-python3 services/app-bird-3/ops/app-config.py check
+python3 services/app-bird-3/ops/config.py check
 python3 services/app-bird-3/ops/check/check-cfn.py
 cfn-lint --regions ap-northeast-2 -- services/app-bird-3/aws/cfn/{base,cluster,app,app-data}.yaml
 cfn-lint --regions us-east-1 -- services/app-bird-3/aws/cfn/app-edge.yaml

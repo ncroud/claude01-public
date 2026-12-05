@@ -23,7 +23,7 @@ cat > "$d/app.yaml" <<Y
 name: $app
 namespace: $ns
 ingressServices: [$( [ -n "$host" ] && echo "$app" )]   # Ingress가 가리키는 Service(비밀 헤더 조건, lab-D027)
-# AWS 쪽(ops/up.sh가 읽음, 값 검사: python3 services/app-bird-3/ops/app-config.py check). 필요한 줄만 남긴다.
+# AWS 쪽(ops/up.sh가 읽음, 값 검사: python3 services/app-bird-3/ops/config.py check). 필요한 줄만 남긴다.
 aws:
   serviceAccount: $app            # Pod Identity: 역할 app-bird-3-$app ↔ $ns/$app (cluster 스택이 연결)
   # table: app-bird-3-$app        # data 스택이 테이블을 만들고 역할에 이 테이블 권한(없으면 ECR만)
@@ -32,7 +32,8 @@ aws:
   #   domain: $app.nc2030.com
   #   originDomain: ${host:-origin-$app.nc2030.com}
   #   frontendBucket: app-bird-3-$app-frontend-<임의 접미사>
-  #   hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com(다른 도메인이면 그 영역)
+  #   hostedZoneId: Z...          # 생략하면 platform.yaml appDefaults(nc2030.com). 다른 도메인만 적는다
+  # ecrKeepImages: 30             # 생략하면 platform.yaml appDefaults
 Y
 cat > "$d/base/01-namespace.yaml" <<Y
 apiVersion: v1
@@ -159,7 +160,7 @@ PY
 esac
 
 cd "$repo"
-python3 services/app-bird-3/ops/app-config.py readme   # README 구성 칸(앱 구조 한눈에) 생성
+python3 services/app-bird-3/ops/config.py readme   # README 구성 칸(앱 구조 한눈에) 생성
 python3 services/app-bird-3/cluster/tools/check-manifests.py common
 echo
 echo "만든 폴더: services/app-bird-3/cluster/apps/$app/"

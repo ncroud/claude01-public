@@ -1,0 +1,35 @@
+# 공통값(플랫폼 전체). 앱별 값은 cluster/apps/<앱>/app.yaml의 aws 블록.
+# 읽는 곳: ops/config.py 하나(up.sh·down.sh·check-keep.sh·CI가 이것을 통해 읽음). 템플릿에는 값을 두지 않는다.
+# 보기: python3 services/app-bird-3/ops/config.py show
+# null = "정하지 않음" (아래 각 줄의 설명대로 처리)
+
+name: app-bird-3                 # 자원 이름 앞부분·스택 이름·클러스터 이름
+region: ap-northeast-2
+edgeRegion: us-east-1            # CloudFront 인증서 리전(AWS 고정 규칙)
+tags:                            # 모든 스택에 붙는 태그(앱 스택에는 App=<앱>이 더 붙는다)
+  Service: app-bird-3
+  Env: lab
+
+network:
+  vpcCidr: 10.0.0.0/16
+  subnetCidrC: null              # null: 이미 있는 base 스택 값 유지. 처음 배포 전 실제 값(손으로 만든 서브넷)을 적는다
+  subnetCidrD: null
+
+cluster:
+  kubernetesVersion: null        # null: 기존 cluster 스택 값 → 없으면 AWS 기본 버전. 환경 변수 K8S_VERSION이 가장 우선
+  nodeType: c7g.large            # arm64(Graviton)만(이미지가 arm64). 앱 파드 수 한도는 infra 문서 참고
+  nodeDesired: 1
+  nodeMax: 3
+  operator: lab                  # kubectl 관리자 권한을 줄 IAM 사용자
+  deployRole: null               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
+
+secrets:                         # 비밀 값의 "위치"만(값은 SSM, 손으로 넣음)
+  originVerify: /app-bird-3/origin-verify
+  deployKey: /app-bird-3/argocd/deploy-key
+  # 앱 관리자: /app-bird-3/<앱>/admin (admin-set.py --save-ssm)
+
+# 앱 기본값: 모든 앱에 적용. 앱 app.yaml aws 블록에 같은 키를 쓰면 그 앱만 덮어쓴다(커스터마이징).
+appDefaults:
+  ecrKeepImages: 30              # ECR 최근 N개 유지(lab-Q12)
+  web:                           # 앱에 web 블록이 있을 때만 적용
+    hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com. 다른 도메인 앱은 자기 app.yaml에서 덮어쓴다

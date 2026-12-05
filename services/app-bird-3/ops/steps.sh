@@ -1,13 +1,14 @@
 # up.sh·down.sh 공용: 단계 실행기와 공용 함수(직접 실행하지 않음).
 # 옵션: --only a,b  --skip a,b  --from a  --to a  --pause  --dry-run  --list
 set -euo pipefail
-export AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2 PATH="$HOME/bin:$PATH"
+export PATH="$HOME/bin:$PATH"
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cfg() { python3 "$OPS/config.py" "$@"; }   # 값: services/app-bird-3/platform.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
+_env=$(cfg env) || { echo "중단: 값 파일 오류(python3 services/app-bird-3/ops/config.py check)" >&2; exit 2; }
+eval "$_env"; export AWS_REGION AWS_DEFAULT_REGION; unset _env
 ROOT="$(cd "$OPS/../../.." && pwd)"          # 저장소 맨 위
 SVC="$ROOT/services/app-bird-3"
 CFN="$SVC/aws/cfn"
-NAME=app-bird-3
-TAGS=(Service=app-bird-3 Env=lab)
 
 only=""; skip=""; from=""; to=""; pause=0; dry=0; list=0
 parse_opts() {

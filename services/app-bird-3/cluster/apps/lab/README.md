@@ -1,16 +1,16 @@
 # 앱 `lab` 매니페스트 (네임스페이스 app-bird-3)
 
-<!-- 구성: 자동 생성(ops/app-config.py readme), 손으로 고치지 않음 -->
-## 구성 (`app.yaml` 기준)
+<!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->
+## 구성 (`app.yaml` + `platform.yaml` 기본값)
 
 | 부분 | 있음 | 자원 | 만드는 곳 |
 |---|---|---|---|
-| 이미지 | ✅ | ECR `app-bird-3/lab` | `aws/cfn/app-data.yaml` |
+| 이미지 | ✅ | ECR `app-bird-3/lab`, 최근 30개 유지 (공통 기본값) | `aws/cfn/app-data.yaml` |
 | 데이터 | ✅ | DynamoDB `app-bird-3-data` | `aws/cfn/app-data.yaml` |
 | AWS 권한 | ✅ | 역할 `app-bird-3-lab` ↔ `app-bird-3/api` | `aws/cfn/app.yaml` + `cluster.yaml` |
 | 관리자 자동 등록 | ✅ | SSM `/app-bird-3/lab/admin` | `ops/up.sh` admin |
-| 화면·CDN | ✅ | `lab.nc2030.com`(영역 `<HOSTED_ZONE_ID>`) → CloudFront → S3 `<FRONTEND_BUCKET>` | `aws/cfn/app.yaml`, `app-edge.yaml` |
-| API 공개 | ✅ | `lab.nc2030.com/api` → CloudFront → `origin-lab.nc2030.com`(ALB) → Service api | `ingress/`(LB Controller·external-dns) |
+| 화면·CDN | ✅ | `lab.nc2030.com`(영역 `<HOSTED_ZONE_ID>` (공통 기본값)) → CloudFront → S3 `<FRONTEND_BUCKET>` | `aws/cfn/app.yaml`, `app-edge.yaml` |
+| API 공개 | ✅ | `lab.nc2030.com/api` → CloudFront → `origin-lab.nc2030.com`(공유 ALB) → Service api | `ingress/`(LB Controller·external-dns) |
 
 클러스터 안(네임스페이스 `app-bird-3`, ArgoCD가 Git에서 올림): `app.yaml`, `base/01-namespace.yaml`, `base/02-serviceaccount.yaml`, `base/03-deployment.yaml`, `base/04-service.yaml`, `base/kustomization.yaml`, `base/settings.lab.json`, `ingress/06-ingress.yaml`, `kustomization.yaml`
 <!-- 구성 끝 -->

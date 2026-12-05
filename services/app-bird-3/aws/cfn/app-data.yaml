@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: app-bird-3 앱 데이터(서울, 보존) - DynamoDB 테이블, ECR 저장소. 앱마다 하나. lab-D022·D030, infra 10-8 B.
-# 스택 이름: app-bird-3-app-<앱>-data. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/app-config.py가 넘김).
+# 스택 이름: app-bird-3-app-<앱>-data. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/config.py가 넘김).
 # 자원은 모두 Retain. 테이블이 없으면 같은 이름으로 빈 테이블을 만들고, 관리자는 ops/admin-seed.py가 등록(lab-D030). PITR 없음.
 
 Parameters:
@@ -11,6 +11,11 @@ Parameters:
     Type: String
     Description: app.yaml aws.table. 비우면 테이블을 만들지 않는다(ECR만)
     Default: ""
+  EcrKeepImages:
+    Type: Number
+    Description: ECR 최근 N개 유지(platform.yaml appDefaults.ecrKeepImages, 앱이 덮어쓸 수 있음)
+    MinValue: 1
+    MaxValue: 1000
 
 Conditions:
   HasTable: !Not [!Equals [!Ref TableName, ""]]
@@ -47,7 +52,7 @@ Resources:
       RepositoryName: !Sub app-bird-3/${AppName}
       ImageTagMutability: IMMUTABLE
       LifecyclePolicy:
-        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep last 30","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"keep last ${EcrKeepImages}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${EcrKeepImages}},"action":{"type":"expire"}}]}'
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }

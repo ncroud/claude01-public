@@ -17,9 +17,9 @@ step_alb() {
 }
 step_dns() {   # 화면 있는 앱의 원본 레코드(external-dns가 지움). 남아도 비용은 없다
   local a o z i r
-  for a in $(python3 "$OPS/app-config.py" apps); do
-    o=$(python3 "$OPS/app-config.py" get "$a" web.originDomain); [[ -n $o ]] || continue
-    z=$(python3 "$OPS/app-config.py" get "$a" web.hostedZoneId)
+  for a in $(cfg apps); do
+    o=$(cfg get "$a" web.originDomain); [[ -n $o ]] || continue
+    z=$(cfg get "$a" web.hostedZoneId)
     for i in $(seq 1 12); do
       r=$(aws route53 list-resource-record-sets --hosted-zone-id "$z" --query "ResourceRecordSets[?Name=='$o.'&&Type=='A'].Type" --output text)
       [[ -z $r ]] && break; sleep 10

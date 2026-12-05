@@ -2,6 +2,7 @@
 name: lab              # 앱 이름 = Application 이름, ECR app-bird-3/lab, 파드 역할 app-bird-3-lab
 namespace: app-bird-3  # 기본 규칙 lab-<앱>의 예외(lab-D026). AppProject apps의 허용 목록에 있어야 함
 ingressServices: [api]   # Ingress가 가리키는 Service. 여기에 CloudFront 비밀 헤더 조건이 붙는다(lab-D027). Ingress가 없으면 []
+# 공통 기본값은 services/app-bird-3/platform.yaml appDefaults. 여기 쓴 키가 그 앱만 덮어쓴다.
 # AWS 쪽(ops/up.sh → CloudFormation app·data·edge 스택, cluster 스택 Pod Identity). 없는 키는 그 자원을 만들지 않는다.
 aws:
   serviceAccount: api          # Pod Identity: 역할 app-bird-3-lab ↔ app-bird-3/api
@@ -11,4 +12,4 @@ aws:
     domain: lab.nc2030.com
     originDomain: origin-lab.nc2030.com
     frontendBucket: <FRONTEND_BUCKET>
-    hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com. 다른 도메인이면 그 영역 ID(external-dns values.yaml에도 추가, check가 확인)
+    # hostedZoneId: platform.yaml appDefaults 값(nc2030.com)을 그대로 씀. 다른 도메인이면 여기서 덮어쓴다

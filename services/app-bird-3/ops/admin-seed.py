@@ -6,9 +6,12 @@ import json
 import sys
 from datetime import datetime, timezone
 
+import os
+
 import boto3
 
-REGION = "ap-northeast-2"
+REGION = os.environ.get("AWS_REGION", "ap-northeast-2")   # up.sh가 platform.yaml region으로 넘김
+PREFIX = os.environ.get("NAME", "app-bird-3")
 
 
 def seed(ssm, table, param: str) -> str:
@@ -25,7 +28,7 @@ def seed(ssm, table, param: str) -> str:
 
 def main() -> None:
     app, table = sys.argv[1], sys.argv[2]
-    param = f"/app-bird-3/{app}/admin"
+    param = f"/{PREFIX}/{app}/admin"
     r = seed(boto3.client("ssm", region_name=REGION), boto3.resource("dynamodb", region_name=REGION).Table(table), param)
     msg = {"있음": "✅ 관리자 이미 있음(그대로 둠)",
            "등록": "✅ 관리자 등록(SSM 보관 값)",

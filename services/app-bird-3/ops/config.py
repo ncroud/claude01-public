@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""값의 단일 출처. 공통값 services/app-bird-3/platform.yaml + 앱별 값 cluster/apps/<앱>/app.yaml(aws 블록).
+앱 값 = platform.yaml appDefaults 위에 앱 aws 블록을 덮어쓴 것(앱이 쓴 키가 이긴다).
+up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
+  python3 config.py show                     # 공통값·앱별 값(최종) 한눈에
+  python3 config.py env                      # 셸 변수(NAME, AWS_REGION, EDGE_REGION, TAGS) - steps.sh가 eval
+  python3 config.py p <키>                   # 공통값 하나. 예: cluster.nodeType (null이면 빈 줄)
+  python3 config.py apps                     # aws 블록이 있는 앱 이름(한 줄에 하나)
+  python3 config.py get <앱> <키>            # 앱 값(기본값 반영). 예: admin, table, web.domain
+  python3 config.py identities               # cluster 스택 AppIdentities: 앱.네임스페이스.서비스계정,...
+  python3 config.py zones                    # base 스택 DnsZoneIds: 모든 앱 호스팅 영역(쉼표)
+  python3 config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
+  python3 config.py describe <앱>            # 이 앱의 구성 표
+  python3 config.py readme                   # 각 앱 README.md의 "구성" 칸을 다시 씀
+  python3 config.py check                    # 형식 검사 + README 최신 + external-dns 일치(CI·up.sh 첫 단계)"""
+import copy, pathlib, re, sys
+import yaml
+
+SVC = pathlib.Path(__file__).resolve().parents[1]
+PLATFORM = SVC / "platform.yaml"
+APPS = SVC / "cluster" / "apps"
+EXTDNS = SVC / "cluster" / "platform" / "external-dns" / "values.yaml"
+NAME = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
+HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+ZONE = re.compile(r"^Z[A-Z0-9]{5,31}$")
+KEYS = {"serviceAccount", "table", "admin", "web", "ecrKeepImages"}   # 앱 aws 블록에 쓸 수 있는 키
+WEB = {"domain", "originDomain", "frontendBucket", "hostedZoneId"}
+DEFAULTABLE = {"ecrKeepImages", "web"}                                # appDefaults에 둘 수 있는 키
+BEGIN, END = "<!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->", "<!-- 구성 끝 -->"
+
+
+def platform() -> dict:
+    return yaml.safe_load(PLATFORM.read_text())
+
+
+def merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load(pf: dict) -> dict:
+    """앱 이름 → app.yaml 전체(aws는 기본값을 덮어쓴 최종 값, raw_aws는 앱이 직접 쓴 값)."""
+    d = pf.get("appDefaults") or {}
+    out = {}
+    for f in sorted(APPS.glob("*/app.yaml")):
+        a = yaml.safe_load(f.read_text()) or {}
+        if not a.get("aws"):
+            continue
+        raw = a["aws"]
+        base = {k: v for k, v in d.items() if k != "web"}
+        if "web" in raw:                       # web 기본값은 화면이 있는 앱에만
+            base["web"] = d.get("web") or {}
+        a["raw_aws"], a["aws"] = raw, merge(base, raw)
+        out[a["name"]] = a
+    return out
+
+
+def dig(v, path: str):
+    for k in path.split("."):
+        v = v.get(k) if isinstance(v, dict) else None
+    return v
+
+
+def show_val(v) -> str:
+    return "true" if v is True else "" if v in (False, None) else ",".join(map(str, v)) if isinstance(v, list) else str(v)
+
+
+def errors(pf: dict, apps: dict) -> list:
+    e = []
+    for k in ("name", "region", "edgeRegion", "tags", "network", "cluster", "secrets"):
+        if k not in pf: e.append(f"platform.yaml: {k} 없음")
+    if set(pf.get("appDefaults") or {}) - DEFAULTABLE: e.append(f"platform.yaml appDefaults: 모르는 키 {sorted(set(pf['appDefaults']) - DEFAULTABLE)}")
+    nt = dig(pf, "cluster.nodeType") or ""
+    if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", nt): e.append(f"platform.yaml cluster.nodeType {nt}: arm64(Graviton, 예 c7g.large)만")
+    v = dig(pf, "cluster.kubernetesVersion")
+    if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("platform.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")
+    for n, a in apps.items():
+        raw, w = a["raw_aws"], a["aws"]
+        if not NAME.match(n): e.append(f"{n}: 앱 이름 형식")
+        if set(raw) - KEYS: e.append(f"{n}: 모르는 aws 키 {sorted(set(raw) - KEYS)}")
+        if "serviceAccount" in w and not NAME.match(str(w["serviceAccount"])): e.append(f"{n}: serviceAccount 형식")
+        if "table" in w and not re.match(rf"^{pf['name']}-[a-z0-9-]+$", str(w["table"])): e.append(f"{n}: table은 {pf['name']}-로 시작(IAM 범위)")
+        if w.get("admin") and "table" not in w: e.append(f"{n}: admin은 table이 있어야 함")
+        if not isinstance(w.get("ecrKeepImages"), int) or not 1 <= w["ecrKeepImages"] <= 1000: e.append(f"{n}: ecrKeepImages는 1~1000")
+        if "web" in w:
+            web = w["web"] or {}
+            if set(web) != WEB: e.append(f"{n}: web에는 {sorted(WEB)}가 모두 있어야 함(hostedZoneId는 appDefaults에서 올 수 있음)")
+            for k in ("domain", "originDomain"):
+                if k in web and not HOST.match(str(web[k])): e.append(f"{n}: web.{k} 형식")
+            if "hostedZoneId" in web and not ZONE.match(str(web["hostedZoneId"])): e.append(f"{n}: web.hostedZoneId 형식")
+            if "frontendBucket" in web and not str(web["frontendBucket"]).startswith(pf["name"] + "-"): e.append(f"{n}: frontendBucket은 {pf['name']}-로 시작")
+    doms = [a["aws"]["web"]["domain"] for a in apps.values() if a["aws"].get("web")]
+    if len(doms) != len(set(doms)): e.append("도메인이 겹침")
+    # external-dns(Git, ArgoCD가 적용)가 모든 앱의 원본 이름·영역을 다루는지
+    v = yaml.safe_load(EXTDNS.read_text())
+    filt = set(v.get("domainFilters") or [])
+    zf = {x.split("=", 1)[1] for x in v.get("extraArgs") or [] if x.startswith("--zone-id-filter=")}
+    for n, a in apps.items():
+        web = a["aws"].get("web") or {}
+        if web.get("originDomain") and web["originDomain"] not in filt: e.append(f"{n}: external-dns values.yaml domainFilters에 {web['originDomain']} 추가 필요")
+        if web.get("hostedZoneId") and web["hostedZoneId"] not in zf: e.append(f"{n}: external-dns values.yaml에 --zone-id-filter={web['hostedZoneId']} 추가 필요")
+    return e
+
+
+def params(n: str, a: dict, stack: str) -> list:
+    w, web = a["aws"], (a["aws"].get("web") or {})
+    p = [f"AppName={n}"]
+    if stack == "data":
+        p += [f"TableName={w.get('table', '')}", f"EcrKeepImages={w['ecrKeepImages']}"]
+    elif stack == "edge":
+        p += [f"Domain={web['domain']}", f"HostedZoneId={web['hostedZoneId']}"]
+    elif stack == "app":
+        p += [f"TableName={w.get('table', '')}", f"Domain={web.get('domain', '')}",
+              f"OriginDomain={web.get('originDomain', '')}", f"FrontendBucketName={web.get('frontendBucket', '')}",
+              f"HostedZoneId={web.get('hostedZoneId', '')}"]
+    return p
+
+
+def describe(pf: dict, n: str, a: dict) -> str:
+    w, web, raw = a["aws"], (a["aws"].get("web") or {}), a["raw_aws"]
+    d = APPS / n
+    files = sorted(str(f.relative_to(d)) for f in d.rglob("*") if f.is_file() and f.name != "README.md")
+    has = lambda b: "✅" if b else "—"
+    mark = lambda own: "" if own else " (공통 기본값)"
+    N = pf["name"]
+    r = [BEGIN, "## 구성 (`app.yaml` + `platform.yaml` 기본값)", "",
+         "| 부분 | 있음 | 자원 | 만드는 곳 |", "|---|---|---|---|",
+         f"| 이미지 | ✅ | ECR `{N}/{n}`, 최근 {w['ecrKeepImages']}개 유지{mark('ecrKeepImages' in raw)} | `aws/cfn/app-data.yaml` |",
+         f"| 데이터 | {has('table' in w)} | {'DynamoDB `' + w['table'] + '`' if 'table' in w else '없음'} | `aws/cfn/app-data.yaml` |",
+         f"| AWS 권한 | {has('serviceAccount' in w)} | {'역할 `' + N + '-' + n + '` ↔ `' + a['namespace'] + '/' + str(w['serviceAccount']) + '`' if 'serviceAccount' in w else '없음'} | `aws/cfn/app.yaml` + `cluster.yaml` |",
+         f"| 관리자 자동 등록 | {has(w.get('admin'))} | {'SSM `/' + N + '/' + n + '/admin`' if w.get('admin') else '없음'} | `ops/up.sh` admin |",
+         f"| 화면·CDN | {has(bool(web))} | {'`' + web['domain'] + '`(영역 `' + web['hostedZoneId'] + '`' + mark('hostedZoneId' in (raw.get('web') or {})) + ') → CloudFront → S3 `' + web['frontendBucket'] + '`' if web else '없음'} | `aws/cfn/app.yaml`, `app-edge.yaml` |",
+         f"| API 공개 | {has(bool(a.get('ingressServices')))} | {'`' + web.get('domain', '?') + '/api` → CloudFront → `' + web.get('originDomain', '?') + '`(공유 ALB) → Service ' + ', '.join(a['ingressServices']) if a.get('ingressServices') else '없음(클러스터 안에서만)'} | `ingress/`(LB Controller·external-dns) |",
+         "", f"클러스터 안(네임스페이스 `{a['namespace']}`, ArgoCD가 Git에서 올림): " + ", ".join(f"`{f}`" for f in files), END]
+    return "\n".join(r)
+
+
+def readme_ok(pf: dict, n: str, a: dict, write=False) -> bool:
+    f = APPS / n / "README.md"
+    t = f.read_text() if f.exists() else f"# 앱 `{n}`\n"
+    new = describe(pf, n, a)
+    if BEGIN in t:
+        out = t[:t.index(BEGIN)] + new + t[t.index(END) + len(END):]
+    else:
+        head, _, rest = t.partition("\n")
+        out = head + "\n\n" + new + "\n" + ("\n" + rest if rest else "")
+    if write and out != t: f.write_text(out)
+    return out == t
+
+
+def flat(d, pre=""):
+    for k, v in d.items():
+        if isinstance(v, dict): yield from flat(v, f"{pre}{k}.")
+        else: yield f"{pre}{k}", v
+
+
+def show(pf: dict, apps: dict) -> str:
+    r = ["== 공통값 (platform.yaml) =="]
+    r += [f"  {k:28} {show_val(v) or '(null)'}" for k, v in flat({k: v for k, v in pf.items() if k != 'appDefaults'})]
+    r += ["", "== 앱 기본값 (platform.yaml appDefaults, 앱이 덮어쓸 수 있음) =="]
+    r += [f"  {k:28} {show_val(v)}" for k, v in flat(pf.get("appDefaults") or {})]
+    for n, a in apps.items():
+        own = dict(flat(a["raw_aws"]))
+        r += ["", f"== 앱 {n} (cluster/apps/{n}/app.yaml, 네임스페이스 {a['namespace']}) =="]
+        r += [f"  {k:28} {show_val(v):40} {'' if k in own else '← 공통 기본값'}".rstrip() for k, v in flat(a["aws"])]
+    return "\n".join(r)
+
+
+def main(argv):
+    pf = platform()
+    apps = load(pf)
+    cmd = argv[0] if argv else "check"
+    if cmd == "check":
+        e = errors(pf, apps)
+        if not e: e += [f"{n}: README.md 구성 칸이 오래됨 → python3 services/app-bird-3/ops/config.py readme" for n, a in apps.items() if not readme_ok(pf, n, a)]
+        for x in e: print("❌", x)
+        if not e: print(f"✅ 공통값 + 앱 {len(apps)}개: {', '.join(apps) or '-'}")
+        return 1 if e else 0
+    if errors(pf, apps): print("중단: platform.yaml/app.yaml 오류(python3 config.py check)", file=sys.stderr); return 1
+    if cmd == "show":
+        print(show(pf, apps))
+    elif cmd == "env":
+        tags = " ".join(f"{k}={v}" for k, v in pf["tags"].items())
+        print(f"NAME={pf['name']}\nAWS_REGION={pf['region']}\nAWS_DEFAULT_REGION={pf['region']}\nEDGE_REGION={pf['edgeRegion']}\nTAGS=({tags})")
+    elif cmd == "p":
+        print(show_val(dig(pf, argv[1])))
+    elif cmd == "apps":
+        print("\n".join(apps))
+    elif cmd == "identities":
+        print(",".join(f"{n}.{a['namespace']}.{a['aws']['serviceAccount']}" for n, a in apps.items() if "serviceAccount" in a["aws"]))
+    elif cmd == "zones":
+        print(",".join(sorted({a["aws"]["web"]["hostedZoneId"] for a in apps.values() if a["aws"].get("web")})))
+    elif cmd == "params":
+        print("\n".join(params(argv[1], apps[argv[1]], argv[2])))
+    elif cmd == "get":
+        print(show_val(dig(apps[argv[1]]["aws"], argv[2])))
+    elif cmd == "describe":
+        print(describe(pf, argv[1], apps[argv[1]]))
+    elif cmd == "readme":
+        for n, a in apps.items():
+            print(("그대로 " if readme_ok(pf, n, a, write=True) else "갱신 ") + n)
+    else:
+        print(__doc__); return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

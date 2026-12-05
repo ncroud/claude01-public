@@ -2,22 +2,23 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::LanguageExtensions   # 앱 목록 반복(Fn::ForEach)
 Description: app-bird-3 cluster (서울, 켰다 껐다) - EKS, 애드온, 노드그룹, Pod Identity, 접근 항목. lab-D022·D029, runbook 4-4 B~D.
 # 스택 이름: app-bird-3-cluster. 지우기 전에 ApplicationSet apps 삭제 → ALB 0개 확인(runbook 4-4 F, infra 10-9).
-# base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 AppIdentities 매개변수로 반복한다(앱 목록 = Git cluster/apps/*/app.yaml, ops/app-config.py가 만듦).
+# 값은 ops/up.sh가 platform.yaml에서 넘긴다(기본값을 두지 않음). base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 AppIdentities 매개변수로 반복한다(앱 목록 = Git cluster/apps/*/app.yaml, ops/config.py가 만듦).
 
 Parameters:
   KubernetesVersion:
     Type: String
     Description: 표준 지원 중인 버전(예 1.34). 연장 지원은 시간당 요금 6배라 고정하고 지원 종료 전에 올린다
     AllowedPattern: "^1\\.[0-9]{2}$"
+  NodeInstanceType:
+    Type: String
+    Description: platform.yaml cluster.nodeType(arm64 Graviton만, AmiType이 ARM)
+    AllowedPattern: "^[a-z]+[0-9]+g[a-z]*\\.[a-z0-9]+$"
   NodeDesired:
     Type: Number
-    Default: 1
   NodeMax:
     Type: Number
-    Default: 3
   OperatorUserName:
     Type: String
-    Default: lab
     Description: kubectl 관리자 권한을 줄 IAM 사용자(CloudShell·aws login)
   AppIdentities:
     Type: CommaDelimitedList
@@ -107,7 +108,7 @@ Resources:
       Subnets: !Split [",", !ImportValue app-bird-3-subnets]
       AmiType: AL2023_ARM_64_STANDARD
       CapacityType: ON_DEMAND
-      InstanceTypes: [c7g.large]
+      InstanceTypes: [!Ref NodeInstanceType]
       ScalingConfig:
         DesiredSize: !Ref NodeDesired
         MinSize: 1

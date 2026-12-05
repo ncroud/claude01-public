@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: app-bird-3 앱(서울) - 파드 역할, 원본 인증서, S3 화면, CloudFront, Route 53. 앱마다 하나. lab-D022·D025·D027, runbook 4-2.
-# 스택 이름: app-bird-3-app-<앱>. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/app-config.py가 넘김).
+# 스택 이름: app-bird-3-app-<앱>. 값은 cluster/apps/<앱>/app.yaml의 aws 블록(ops/config.py가 넘김).
 #   역할만 필요한 앱(화면 없음): Domain을 비우면 인증서·S3·CloudFront·레코드를 만들지 않는다.
 #   테이블을 쓰지 않는 앱: TableName을 비우면 역할에 DynamoDB 권한을 주지 않는다.
 # 비밀 헤더 값은 Git에 두지 않는다: ops/up.sh가 SSM /app-bird-3/origin-verify를 읽어 OriginVerify(NoEcho)로 넘긴다(infra 10-6 b안).

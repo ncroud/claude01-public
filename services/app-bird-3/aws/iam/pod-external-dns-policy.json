@@ -5,7 +5,7 @@
       "Sid": "ChangeLabZoneRecords",
       "Effect": "Allow",
       "Action": ["route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets", "route53:ListTagsForResources"],
-      "Resource": "arn:aws:route53:::hostedzone/<앱 영역들: app-config.py zones>"
+      "Resource": "arn:aws:route53:::hostedzone/<앱 영역들: config.py zones>"
     },
     {
       "Sid": "ListZones",

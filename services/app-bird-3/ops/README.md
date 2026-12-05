@@ -2,6 +2,18 @@
 
 손으로 하던 runbook 4-4(켜기)·4-4 F(끄기)를 단계로 나눈 스크립트. **단계를 골라 일부만 자동, 일부는 손으로** 할 수 있다. 단계별 손 방법은 `../manual/README.md`.
 
+## 값은 두 곳 (템플릿·스크립트에는 값이 없다)
+| 파일 | 담는 것 | 바꾸는 예 |
+|---|---|---|
+| `../platform.yaml` | **공통값**: 이름·리전·태그, 네트워크, 클러스터(버전·노드 종류·수·운영자·배포 역할), 비밀 위치, `appDefaults`(앱 기본값) | 노드 2대로: `cluster.nodeDesired: 2` |
+| `../cluster/apps/<앱>/app.yaml` `aws:` | **앱별 값**: 서비스 계정·테이블·관리자·화면 도메인 | 새 앱, 도메인 |
+
+- **커스터마이징**: `appDefaults`의 키(`ecrKeepImages`, `web.hostedZoneId`)는 앱 `aws:`에 같은 키를 쓰면 그 앱만 바뀐다. 클러스터 전체 값(리전·노드 등)은 앱별로 바꿀 수 없다(클러스터가 하나).
+- 보기: `python3 services/app-bird-3/ops/config.py show` — 최종 값과 "← 공통 기본값" 표시.
+- 검사: `config.py check`(CI·up.sh 첫 단계). 형식, arm64 노드, 앱 키, external-dns 일치, 앱 README 최신.
+- 이번 한 번만: 환경 변수 `K8S_VERSION`, `APP`.
+- 이름 `app-bird-3`는 자원 이름에 박혀 있는 정체성이라 바꾸는 값이 아니다(바꾸면 다른 플랫폼).
+
 ## 파일
 | 파일 | 역할 |
 |---|---|
@@ -9,7 +21,7 @@
 | `down.sh` | 끄기 단계 |
 | `check/` | `check-keep.sh pre|post`(남아야 할 것·남을 위험), `check-cfn.py`(템플릿 정책 = iam JSON) |
 | `steps.sh` | 공통: 단계 선택 옵션, 스택 배포 함수 |
-| `app-config.py` | 앱 목록·값을 `cluster/apps/*/app.yaml`의 `aws:`에서 읽고 검사 |
+| `config.py` | platform.yaml + app.yaml을 합쳐 읽고 검사(값의 유일한 통로) |
 | `admin-seed.py` | 관리자 항목이 없으면 SSM `/app-bird-3/<앱>/admin`에서 넣기(값 출력 안 함) |
 
 ## 단계
@@ -36,7 +48,7 @@ bash services/app-bird-3/ops/up.sh --only cluster,kubeconfig
 bash services/app-bird-3/ops/up.sh --from argocd          # 중간부터 다시
 APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 ```
-환경 변수: `K8S_VERSION`(없으면 기존 값 → 기본 버전), `DEPLOY_ROLE`(배포 역할), 처음 base 배포 때 `SUBNET_C`·`SUBNET_D`.
+처음 base 배포 전 `platform.yaml` `network.subnetCidrC·D`를 실제 값으로 채운다.
 
 ## 손으로 남는 것 (자동화하지 않음)
 - 비밀 값 넣기: SSM `origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(lab-D020).
@@ -44,7 +56,7 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 
 ## 앱 추가 (각 앱 README.md 맨 위 "구성" 표는 app.yaml에서 자동 생성, CI가 최신인지 검사)
 1. `bash services/app-bird-3/cluster/tools/add-app.sh <앱> ...` → 새 `app.yaml`의 `aws:` 블록에서 필요한 줄 주석 해제.
-2. `python3 services/app-bird-3/ops/app-config.py check`
+2. `python3 services/app-bird-3/ops/config.py check`
 3. `APP=<앱> bash services/app-bird-3/ops/up.sh --only data,edge,app` → 클러스터가 켜져 있으면 `--only cluster`(Pod Identity 추가).
 4. 점검(`check-keep.sh`)·끄기(`down.sh`)는 app.yaml을 읽어 앱마다 반복하므로 고칠 것 없음.
 
