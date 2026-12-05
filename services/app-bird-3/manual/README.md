@@ -1,0 +1,47 @@
+# 손으로 하기 가이드 (자동화와 1:1 대응)
+
+같은 일을 두 가지 방법으로 할 수 있다. **자동**은 `ops/up.sh`·`down.sh`의 단계, **손**은 아래 절차(상세 명령은 `docs/services/app-bird-3/infra/runbook.md`).
+섞어 쓰기: 손으로 할 단계만 `--skip <단계>` 하거나 `--pause`에서 `s`로 건너뛰고 아래 절차를 한다.
+
+## 켜기
+| 자동 단계 | 손으로 하는 방법 | 확인(둘 다 같음) |
+|---|---|---|
+| `check` | `bash ops/check/check-keep.sh pre` | `결과: 모두 통과(pre)` |
+| `base` | 콘솔: VPC·서브넷·엔드포인트·역할 4개·실행 템플릿(runbook 4-4 A, 0-1) | check-keep A 항목 |
+| `data` | 콘솔: DynamoDB(삭제 방지, TTL `expiresAt`), ECR(태그 변경 불가) + 수명 주기(아래 ECR) | check-keep B 항목 |
+| `edge` | 콘솔 ACM us-east-1 인증서 요청 → DNS 검증(runbook 4-2) | 인증서 `발급됨` |
+| `app` | 콘솔: 파드 역할, 원본 인증서, S3, CloudFront(정책·SPA 함수·비밀 헤더), Route 53(runbook 4-2, 4-6) | 화면 접속 |
+| `cluster` | 콘솔 EKS 생성 → 애드온 → 노드그룹 → Pod Identity → 접근 항목(runbook 4-4 B~D) | 클러스터 `활성` |
+| `kubeconfig` | `aws eks update-kubeconfig --name app-bird-3` → `kubectl get nodes` | 노드 `Ready` |
+| `argocd` | `bash cluster/argocd/install.sh`(runbook 4-5) | 앱 Synced/Healthy |
+| `admin` | `admin-set.py`로 관리자 등록(runbook 4-4) | 로그인 됨 |
+| `verify` | `curl https://<도메인>/api/health` → 200, ALB 직접 curl → 종료 코드 28 | |
+
+ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp-apply.sh lab [태그]`.
+
+## 끄기
+| 자동 단계 | 손으로 하는 방법 |
+|---|---|
+| `apps` | `kubectl -n argocd delete applicationset apps` |
+| `alb` | EC2 → 로드 밸런서에서 app-bird-3 ALB 0개가 될 때까지 대기(1~2분) |
+| `dns` | Route 53에서 `origin-<앱>` 레코드가 사라졌는지 확인 |
+| `cluster` | 콘솔: 노드그룹 삭제 → 클러스터 삭제(스택으로 만들었으면 스택 삭제) |
+| `check` | `bash ops/check/check-keep.sh post` |
+
+## 항상 손 (자동화하지 않음)
+- 비밀 값: SSM `/app-bird-3/origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(runbook 4-5 B).
+- 비용 확인, main 병합, 처음 한 번 Q07.
+
+## 이 폴더 파일
+| 파일 | 용도 |
+|---|---|
+| `tmp-apply.sh` | ArgoCD 없이 `kubectl apply -k`로 앱 배포(4단계 실측용) |
+| `tmp-add-api-behaviors.sh` | CloudFront `/api/*` 동작 추가(손 시절, 이제 `aws/cfn/app.yaml`에 포함) |
+| `ecr-lifecycle-policy.json` | ECR 최근 30개 유지(lab-Q12, 이제 `app-data.yaml`에 포함) |
+
+### ECR 수명 주기 손으로 적용
+콘솔: ECR → 저장소 → 수명 주기 정책 → 규칙: 이미지 상태 모두, 이미지 수 > 30, 만료. 또는:
+```bash
+aws ecr put-lifecycle-policy --region ap-northeast-2 --repository-name app-bird-3/lab \
+  --lifecycle-policy-text file://services/app-bird-3/manual/ecr-lifecycle-policy.json
+```

@@ -34,7 +34,7 @@ step_cluster() {
     || die "스택 삭제 실패 → 비용이 계속 날 수 있음. 콘솔 CloudFormation 이벤트 확인"
   echo "   ✅ cluster 스택 삭제"
 }
-step_check() { bash "$SVC/cluster/tools/check-keep.sh" post || die "남은 자원 있음(위 ❌ 목록)"; }
+step_check() { bash "$SVC/ops/check/check-keep.sh" post || die "남은 자원 있음(위 ❌ 목록)"; }
 
 echo "app-bird-3 끄기"
 run_steps \

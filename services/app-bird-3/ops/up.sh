@@ -14,7 +14,7 @@ parse_opts "$@"
 
 step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 비밀이 있나. 없으면 비용 나기 전에 멈춘다
   python3 "$OPS/app-config.py" check || die "app.yaml aws 블록 오류"
-  bash "$SVC/cluster/tools/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
+  bash "$SVC/ops/check/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
 }
 step_base() {
   local p=()

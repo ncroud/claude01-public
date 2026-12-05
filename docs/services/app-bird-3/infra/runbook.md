@@ -31,7 +31,7 @@
 4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
 5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **기본은 자동**: `main`에서 앱 코드(`services/app-bird-2/pod/`, 그것이 쓰는 `backend/`, 설정, `services/app-bird-3/build/image/`)가 바뀌면 빌드한다. 수동 실행(Actions → app-bird-3-image → Run workflow)도 된다. 자동을 끄려면 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO=false`. 4번 시크릿이 없으면 빌드를 건너뛰고 알림만 남긴다.
 6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, 첫 빌드 14.98MB, arm64). 실행 요약에 캐시 적중 여부가 나온다.
-7. ECR 수명 주기(한 번): `services/app-bird-3/aws/ecr/README.md` — 최근 30개만 유지(lab-Q12).
+7. ECR 수명 주기(한 번): `services/app-bird-3/manual/README.md` — 최근 30개만 유지(lab-Q12).
 
 ## 1. 만들기
 **처음 한 번 (남겨 두는 스택)**
@@ -66,7 +66,7 @@ deploy-stack.sh <스택>
 ```
 - 수동 설치 → CloudFormation 전환은 import로 한다(기존 자원을 새로 만들지 않고 스택에 편입).
 - 클러스터 안은 `helm upgrade --install`과 ArgoCD로 멱등하게 둔다.
-- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/cluster/tools/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/aws/cloudfront/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
+- **임시 스크립트 이름**(사용자 2026-12-04): 다음 단계에서 다른 방식(템플릿·ArgoCD 등)으로 대체될 스크립트는 이름 앞에 `tmp-`를 붙인다. 지금: `services/app-bird-3/manual/tmp-apply.sh`(ArgoCD 전 수동 적용, 이후 비상용), `services/app-bird-3/manual/tmp-add-api-behaviors.sh`(CloudFront 동작 추가, 템플릿으로 대체). 계속 쓰는 스크립트(`make-settings.sh`, `set-tag.py`, `build.sh`, `apply_overrides.py`)는 붙이지 않는다. 대체되면 지운다.
 
 ## 4. 단계별 수동 설치 순서
 화면은 클러스터 없이도 뜨므로 먼저 만든다(사용자 2026-12-03). `/api`는 5단계 전까지 응답이 없다(안내 방식 lab-Q06).
@@ -153,9 +153,9 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
      - 처음: `cd ~ && git clone --depth 1 https://github.com/ncroud/claude01 && cd claude01`
      - 다음부터(얕은 복사본이라 `git pull`은 실패한다. 이 복사본은 고치지 않으므로 원격 main으로 맞춘다): `cd ~/claude01 && git fetch -q --depth 1 origin main && git checkout -q -B main FETCH_HEAD`
      - 작업 브랜치를 시험할 때: `git fetch -q --depth 1 origin <브랜치> && git checkout -q FETCH_HEAD`
-  1-1. 켜기 전 점검: `bash services/app-bird-3/cluster/tools/check-keep.sh pre` → `결과: 모두 통과(pre)`(2026-12-04 통과)
+  1-1. 켜기 전 점검: `bash services/app-bird-3/ops/check/check-keep.sh pre` → `결과: 모두 통과(pre)`(2026-12-04 통과)
   2. (건너뜀) 서버 검사 `--dry-run=server`는 네임스페이스를 만들지 않아 처음엔 `namespaces "app-bird-3" not found`로 실패한다(2026-12-04). 문법은 매니페스트 CI가 이미 검사한다.
-  3. 적용: `bash services/app-bird-3/cluster/tools/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
+  3. 적용: `bash services/app-bird-3/manual/tmp-apply.sh lab [이미지 태그]` → 롤아웃 완료와 파드 `Running`·`Ready` 확인
   4. 파드 안 확인: `kubectl -n app-bird-3 port-forward deploy/api 8080:8080` 후 다른 창에서 `curl -s localhost:8080/api/health`
 - arm64 실행 확인(2026-12-03, 클러스터 없이): 파드 실행 파일을 arm64로 빌드해 QEMU로 lab 설정과 함께 실행. 헬스, 동기 계산(π(10^10)=455052511), 비동기 작업(π(10^11)=4118054813), 종료 신호 정리 모두 정상. 이미지 자체(distroless)는 클러스터에서 처음 확인한다(이 환경의 이미지 빌드는 프록시 때문에 실패).
 - 파드 역할(Pod Identity)은 3단계에서 만든다: 역할 `app-bird-3-lab`, 테이블 `app-bird-3-data`만 읽기·쓰기, 네임스페이스 `app-bird-3`·서비스 계정 `api`에 연결.
@@ -211,7 +211,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 1-1. `kubectl delete namespace app-bird-3`(4단계를 했으면).
 2. 노드 그룹 삭제 → 끝날 때까지 기다림(약 5분).
 3. 클러스터 삭제(약 5분). Pod Identity 연결과 접근 항목은 같이 지워진다.
-4. 확인: `bash services/app-bird-3/cluster/tools/check-keep.sh post` → `결과: 모두 통과(post)`(2026-12-04 첫 실측 통과). **배포 키를 지우기 전에** 돌린다(키도 점검 항목).
+4. 확인: `bash services/app-bird-3/ops/check/check-keep.sh post` → `결과: 모두 통과(post)`(2026-12-04 첫 실측 통과). **배포 키를 지우기 전에** 돌린다(키도 점검 항목).
 - 2026-12-04 실측 순서(CloudShell): `kubectl -n argocd delete applicationset apps` → ALB 0개 대기(약 1~2분) → DNS 레코드 사라짐 확인 → `aws eks delete-nodegroup … && aws eks wait nodegroup-deleted …` → `aws eks delete-cluster … && aws eks wait cluster-deleted …` → `check-keep.sh post`.
 5. **배포 키 지우기**(lab-D020, 키가 살아 있는 시간을 줄임): GitHub `claude01` → Settings → Deploy keys → `argocd-app-bird-3` 삭제, Systems Manager → Parameter Store → `/app-bird-3/argocd/deploy-key` 삭제. 다시 만드는 날 4-5장 B를 다시 한다(5분). lab을 완전히 끝내면 조직 `ncroud`의 배포 키 허용도 다시 끈다(lab-D019).
 

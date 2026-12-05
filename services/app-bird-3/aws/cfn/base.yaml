@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: app-bird-3 base (서울, 유지) - VPC·서브넷·엔드포인트, 클러스터·노드·플랫폼 IAM 역할, 노드 실행 템플릿. lab-D022, infra 10-6·10-8 A.
 # 스택 이름: app-bird-3-base. 지우지 않는다(무료 자원).
-# 정책 JSON은 ../iam/*.json과 같아야 한다(tools/check-cfn.py가 비교).
+# 정책 JSON은 ../iam/*.json과 같아야 한다(ops/check/check-cfn.py가 비교).
 
 Parameters:
   VpcCidr:

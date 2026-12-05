@@ -15,7 +15,7 @@ DOMAIN=lab.nc2030.com
 ORIGIN=origin-lab.nc2030.com
 ZONE=<HOSTED_ZONE_ID>
 here="$(cd "$(dirname "$0")" && pwd)"
-TAG=$(grep -A1 "name: $NAME/$APP\$" "$here/../apps/$APP/base/kustomization.yaml" | sed -n 's/.*newTag: "\(.*\)"/\1/p')
+TAG=$(grep -A1 "name: $NAME/$APP\$" "$here/../../cluster/apps/$APP/base/kustomization.yaml" | sed -n 's/.*newTag: "\(.*\)"/\1/p')
 
 fails=()
 ok()   { printf '  ✅ %s\n' "$1"; }

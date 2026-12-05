@@ -161,7 +161,7 @@ cat <<T
 다음 순서(lab-D024):
   1. 뼈대 고치기: 이미지(빌드 정의는 build/), 포트, 자원, 점검. 필요하면 base에 설정·서비스 추가.
   2. AWS(사용자, 지금은 콘솔/CLI, IaC 뒤에는 스택):
-     - ECR 저장소 app-bird-3/$app (수명 주기 정책: aws/ecr/README.md)
+     - ECR 저장소 app-bird-3/$app (수명 주기 정책: manual/README.md)
      - AWS 권한이 필요하면 역할 app-bird-3-$app (신뢰 aws/iam/pod-lab-trust.json) + Pod Identity 연결 $ns/$app
 $( [ -n "$host" ] && echo "     - 원본 인증서(서울 ACM) $host, external-dns 범위(platform/external-dns/values.yaml domainFilters)에 도메인 추가, CloudFront(화면 있으면)" )
   3. 이미지 CI(set-tag.py $app <태그>)로 첫 이미지 → 태그 0000000이 실제 태그로 바뀜

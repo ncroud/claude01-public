@@ -1,12 +1,13 @@
 # app-bird-3 켜기·끄기 자동화 (lab-D029)
 
-손으로 하던 runbook 4-4(켜기)·4-4 F(끄기)를 단계로 나눈 스크립트. **단계를 골라 일부만 자동, 일부는 손으로** 할 수 있다.
+손으로 하던 runbook 4-4(켜기)·4-4 F(끄기)를 단계로 나눈 스크립트. **단계를 골라 일부만 자동, 일부는 손으로** 할 수 있다. 단계별 손 방법은 `../manual/README.md`.
 
 ## 파일
 | 파일 | 역할 |
 |---|---|
 | `up.sh` | 켜기 단계 |
 | `down.sh` | 끄기 단계 |
+| `check/` | `check-keep.sh pre|post`(남아야 할 것·남을 위험), `check-cfn.py`(템플릿 정책 = iam JSON) |
 | `steps.sh` | 공통: 단계 선택 옵션, 스택 배포 함수 |
 | `app-config.py` | 앱 목록·값을 `cluster/apps/*/app.yaml`의 `aws:`에서 읽고 검사 |
 | `admin-seed.py` | 관리자 항목이 없으면 SSM `/app-bird-3/<앱>/admin`에서 넣기(값 출력 안 함) |
@@ -45,4 +46,4 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 1. `bash services/app-bird-3/cluster/tools/add-app.sh <앱> ...` → 새 `app.yaml`의 `aws:` 블록에서 필요한 줄 주석 해제.
 2. `python3 services/app-bird-3/ops/app-config.py check`
 3. `APP=<앱> bash services/app-bird-3/ops/up.sh --only data,edge,app` → 클러스터가 켜져 있으면 `--only cluster`(Pod Identity 추가).
-4. 아직 손: `cluster/tools/check-keep.sh`는 lab 고정이라 새 앱 항목을 넣어야 한다.
+4. 아직 손: `ops/check/check-keep.sh`는 lab 고정이라 새 앱 항목을 넣어야 한다.

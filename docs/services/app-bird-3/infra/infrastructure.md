@@ -433,4 +433,4 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 4. 동시 실행 금지(GitHub Actions `concurrency`).
 5. EKS 버전 고정·지원 종료 전 갱신(연장 지원은 시간당 0.60달러).
 6. 끄기 순서 고정: 앱 ApplicationSet → ALB 0개(시간 제한, 넘으면 중단) → 플랫폼 → (7단계 PVC, 8단계 NodePool) → 스택.
-7. 점검: `services/app-bird-3/cluster/tools/check-keep.sh pre`(켜기 전: A·B가 다 있나) / `post`(끄기 뒤: A·B 남았나 + D 0개). 조회만 함. 워크플로의 첫 단계·마지막 단계로 넣는다.
+7. 점검: `services/app-bird-3/ops/check/check-keep.sh pre`(켜기 전: A·B가 다 있나) / `post`(끄기 뒤: A·B 남았나 + D 0개). 조회만 함. 워크플로의 첫 단계·마지막 단계로 넣는다.

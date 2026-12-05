@@ -40,7 +40,7 @@ jobs:
       - name: 앱 AWS 값(app.yaml aws 블록)·템플릿 정책 일치
         run: |
           python3 services/app-bird-3/ops/app-config.py check
-          python3 services/app-bird-3/cluster/tools/check-cfn.py
+          python3 services/app-bird-3/ops/check/check-cfn.py
           bash -n services/app-bird-3/ops/up.sh && bash -n services/app-bird-3/ops/down.sh
       - name: CloudFormation 문법(cfn-lint)
         run: |
