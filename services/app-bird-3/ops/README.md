@@ -5,7 +5,7 @@
 ## 값은 두 곳 (템플릿·스크립트에는 값이 없다)
 | 파일 | 담는 것 | 바꾸는 예 |
 |---|---|---|
-| `../platform.yaml` | **공통값**: 이름·리전·태그, 네트워크, 클러스터(버전·노드 종류·수·운영자·배포 역할), 비밀 위치, `appDefaults`(앱 기본값) | 노드 2대로: `cluster.nodeDesired: 2` |
+| `../settings.yaml` | **공통값**: 이름·리전·태그, 네트워크, 클러스터(버전·노드 종류·수·운영자·배포 역할), 비밀 위치, `appDefaults`(앱 기본값) | 노드 2대로: `cluster.nodeDesired: 2` |
 | `../cluster/apps/<앱>/app.yaml` `aws:` | **앱별 값**: 서비스 계정·테이블·관리자·화면 도메인 | 새 앱, 도메인 |
 
 - **커스터마이징**: `appDefaults`의 키(`ecrKeepImages`, `web.hostedZoneId`)는 앱 `aws:`에 같은 키를 쓰면 그 앱만 바뀐다. 클러스터 전체 값(리전·노드 등)은 앱별로 바꿀 수 없다(클러스터가 하나).
@@ -21,7 +21,7 @@
 | `down.sh` | 끄기 단계 |
 | `check/` | `check-keep.sh pre|post`(남아야 할 것·남을 위험), `check-cfn.py`(템플릿 정책 = iam JSON) |
 | `steps.sh` | 공통: 단계 선택 옵션, 스택 배포 함수 |
-| `config.py` | platform.yaml + app.yaml을 합쳐 읽고 검사(값의 유일한 통로) |
+| `config.py` | settings.yaml + app.yaml을 합쳐 읽고 검사(값의 유일한 통로) |
 | `admin-seed.py` | 관리자 항목이 없으면 SSM `/app-bird-3/<앱>/admin`에서 넣기(값 출력 안 함) |
 
 ## 단계
@@ -48,7 +48,7 @@ bash services/app-bird-3/ops/up.sh --only cluster,kubeconfig
 bash services/app-bird-3/ops/up.sh --from argocd          # 중간부터 다시
 APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 ```
-처음 base 배포 전 `platform.yaml` `network.subnetCidrC·D`를 실제 값으로 채운다.
+처음 base 배포 전 `settings.yaml` `network.subnetCidrC·D`를 실제 값으로 채운다.
 
 ## 손으로 남는 것 (자동화하지 않음)
 - 비밀 값 넣기: SSM `origin-verify`, `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(lab-D020).
@@ -63,7 +63,7 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 ### 도메인
 | 경우 | 할 일 |
 |---|---|
-| `nc2030.com` 아래 새 이름 | `web:`에 이름만. `external-dns/values.yaml` `domainFilters`에 originDomain 한 줄(빠지면 check가 알려 줌) |
+| `nc2030.com` 아래 새 이름 | `web:`에 이름만(originDomain은 `origin-`으로 시작). 다른 파일은 고칠 것 없음 |
 | 다른 도메인 | (손) Route 53 호스팅 영역 준비 → `web.hostedZoneId`에 영역 ID → `values.yaml`에 `--zone-id-filter=<ID>` 한 줄 → `up.sh --only base`(external-dns 권한에 영역 추가) |
 
 ALB는 몇 개 앱·도메인이든 1대(`group.name: app-bird-3`), 앱마다 늘어나는 것은 인증서·CloudFront·ALB 규칙 하나.

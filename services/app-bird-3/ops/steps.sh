@@ -3,7 +3,7 @@
 set -euo pipefail
 export PATH="$HOME/bin:$PATH"
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cfg() { python3 "$OPS/config.py" "$@"; }   # 값: services/app-bird-3/platform.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
+cfg() { python3 "$OPS/config.py" "$@"; }   # 값: services/app-bird-3/settings.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
 _env=$(cfg env) || { echo "중단: 값 파일 오류(python3 services/app-bird-3/ops/config.py check)" >&2; exit 2; }
 eval "$_env"; export AWS_REGION AWS_DEFAULT_REGION; unset _env
 ROOT="$(cd "$OPS/../../.." && pwd)"          # 저장소 맨 위

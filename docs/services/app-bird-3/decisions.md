@@ -17,7 +17,7 @@
 | lab-D010 | 모든 스크립트·스택 배포는 **멱등**(없으면 만들고, 같으면 넘어가고, 다르면 고침) | 2026-12-03 |
 | lab-D011 | 삭제는 **클러스터 안 자원 정리(Karpenter 노드, ALB) → 확인 → 스택 삭제** 순서 | 2026-12-03 |
 | lab-D012 | 확장(GPU, STT·TTS, Redis, RDS, Karpenter)은 **자리만 열어 두고** 필요할 때 단계로 추가한다. 앱 요구는 앱 선언 파일 `needs`로 적는다 | 2026-12-03 |
-| lab-D013 | 사람 작업용 권한은 **별도 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`**(`services/app-bird-3/aws/iam/lab-operators-policy.json`). 루트가 적용, 허용·거부 12개 항목 확인(`infra/runbook.md` 0-1장) | 2026-12-03 |
+| lab-D013 | 사람 작업용 권한은 **별도 사용자 `lab`, 그룹 `lab-operators`, 정책 `lab-operators-policy`**(`services/app-bird-3/manual/iam/lab-operators-policy.json`). 루트가 적용, 허용·거부 12개 항목 확인(`infra/runbook.md` 0-1장) | 2026-12-03 |
 | lab-D014 | **파드용 코드는 `services/app-bird-2/pod/`에 따로** 둔다. 상용 Lambda용 `backend/`는 바꾸지 않고, 별도 Cargo 작업공간에서 그 라이브러리를 그대로 쓴다. 동시 실행 제한·정상 종료·멈춘 작업 정리·`/api/health`는 여기에만 있다. 이미지 빌드 전용 | 2026-12-03 |
 | lab-D015 | **비동기 작업은 SQS 공유 대기열**(일반 큐 + DLQ, `lab-base`). 모든 파드가 한 대기열을 나눠 쓰고 죽으면 다른 파드가 이어받는다. 중복은 조건부 상태 변경으로 멱등 처리. Kafka·DynamoDB 대기열은 비교 후 제외(`infra/infrastructure.md` 4-1장) | 2026-12-03 |
 | lab-D016 | **ArgoCD 설치(6단계) 뒤에는 ECR에 새 이미지가 올라가면 자동으로 배포**한다(사용자 2026-12-04). 방식은 A: 이미지 CI가 ECR push 뒤 매니페스트 태그를 Git에 커밋 → ArgoCD 자동 동기화(lab-Q27). 구현은 6단계. 4단계 `tmp-apply.sh` 수동 적용은 ArgoCD 전 임시 단계 | 2026-12-04 |

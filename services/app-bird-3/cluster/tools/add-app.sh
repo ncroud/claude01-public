@@ -32,8 +32,8 @@ aws:
   #   domain: $app.nc2030.com
   #   originDomain: ${host:-origin-$app.nc2030.com}
   #   frontendBucket: app-bird-3-$app-frontend-<임의 접미사>
-  #   hostedZoneId: Z...          # 생략하면 platform.yaml appDefaults(nc2030.com). 다른 도메인만 적는다
-  # ecrKeepImages: 30             # 생략하면 platform.yaml appDefaults
+  #   hostedZoneId: Z...          # 생략하면 settings.yaml appDefaults(nc2030.com). 다른 도메인만 적는다
+  # ecrKeepImages: 30             # 생략하면 settings.yaml appDefaults
 Y
 cat > "$d/base/01-namespace.yaml" <<Y
 apiVersion: v1
@@ -120,7 +120,7 @@ metadata:
     alb.ingress.kubernetes.io/tags: Service=app-bird-3,App=$app,Env=lab
     alb.ingress.kubernetes.io/healthcheck-path: /health          # 앱의 상태 확인 경로로 고친다(lab은 /api/health)
     alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=70
-    external-dns.alpha.kubernetes.io/hostname: $host              # Route 53 레코드(values.yaml domainFilters에도 추가)
+    external-dns.alpha.kubernetes.io/hostname: $host              # Route 53 레코드(external-dns가 만듦, 이름은 origin-으로 시작)
     # ALB 전체 설정(idle_timeout 70초 등)은 그룹의 첫 Ingress(lab)가 정한다. 여기서 다르게 쓰면 충돌하니 넣지 않는다.
 spec:
   ingressClassName: alb
@@ -161,7 +161,7 @@ esac
 
 cd "$repo"
 python3 services/app-bird-3/ops/config.py readme   # README 구성 칸(앱 구조 한눈에) 생성
-python3 services/app-bird-3/cluster/tools/check-manifests.py common
+python3 services/app-bird-3/cluster/tools/ci/check-manifests.py common
 echo
 echo "만든 폴더: services/app-bird-3/cluster/apps/$app/"
 cat <<T
@@ -170,7 +170,7 @@ cat <<T
   2. AWS(사용자, 지금은 콘솔/CLI, IaC 뒤에는 스택):
      - ECR 저장소 app-bird-3/$app (수명 주기 정책: manual/README.md)
      - AWS 권한이 필요하면 역할 app-bird-3-$app (신뢰 aws/iam/pod-lab-trust.json) + Pod Identity 연결 $ns/$app
-$( [ -n "$host" ] && echo "     - 원본 인증서(서울 ACM) $host, external-dns 범위(platform/external-dns/values.yaml domainFilters)에 도메인 추가, CloudFront(화면 있으면)" )
+$( [ -n "$host" ] && echo "     - 원본 인증서(서울 ACM) $host, CloudFront(화면 있으면)" )
   3. 이미지 CI(set-tag.py $app <태그>)로 첫 이미지 → 태그 0000000이 실제 태그로 바뀜
   4. 작업 브랜치 push → 매니페스트 검사 초록불 → main 병합(허락) → ArgoCD가 Application $app 생성
 T

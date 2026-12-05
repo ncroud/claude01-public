@@ -1,6 +1,7 @@
 # 차트 external-dns 1.24.0 값. Ingress의 host로 Route 53 레코드를 만들고, Ingress가 없어지면 지운다(lab-D024).
-# 상용 레코드 보호(이중): ① TXT 소유 표시 app-bird-3가 붙은 레코드만 바꾸고 지움 ② 이름 범위를 lab 원본 주소로 제한.
-#   앱이 생기면 그 originDomain을 domainFilters에, 다른 도메인이면 영역 ID를 --zone-id-filter에 추가(ops/config.py check가 빠진 것을 알려 줌).
+# 상용 레코드 보호: ① TXT 소유 표시 app-bird-3가 붙은 레코드만 바꾸고 지움(기존 상용 레코드는 소유 표시가 없어 건드리지 않음)
+#   ② 영역을 ID로 제한 ③ 이름은 클러스터 안 Ingress의 host만(앱 originDomain은 origin-으로 시작, config.py check).
+#   앱이 늘어도 고칠 것 없음. 다른 도메인(영역)을 쓰는 앱이 생기면 --zone-id-filter 한 줄 추가(ops/config.py check가 알려 줌).
 #   권한(역할 정책 영역 목록)은 base 스택이 모든 앱의 hostedZoneId로 만든다.
 # 권한: Pod Identity 연결(external-dns/external-dns → 역할 app-bird-3-external-dns, 호스트 영역 하나만).
 provider:
@@ -13,11 +14,9 @@ sources:
 policy: sync
 registry: txt
 txtOwnerId: app-bird-3
-domainFilters:
-  - origin-lab.nc2030.com
 extraArgs:
   - --aws-zone-type=public
-  # domainFilters가 영역 이름(nc2030.com)보다 좁으면 영역을 못 찾는다("filter for domains: []", 2026-12-04 실측).
+  # (2026-12-04) domainFilters를 영역보다 좁게 주면 영역을 못 찾아 이 옵션이 필요했다. 지금은 domainFilters가 없어 영향 없음(남겨 둠).
   # 상위 영역을 허용하되, 영역은 ID로 제한(앱 app.yaml web.hostedZoneId와 같아야 함). 영역마다 한 줄.
   - --aws-zone-match-parent
   - --zone-id-filter=<HOSTED_ZONE_ID>

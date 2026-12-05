@@ -48,6 +48,7 @@
 - **원인**: `domainFilters: [origin-lab.nc2030.com]`이 영역 이름 `nc2030.com`보다 좁다. external-dns 0.24는 상위 영역을 기본으로 허용하지 않는다(`AWSZoneMatchParent:false`) → 대상 영역 0개.
 - **확인**: `kubectl -n external-dns logs deploy/external-dns --tail=30`
 - **해결**: `cluster/platform/external-dns/values.yaml` `extraArgs`에 `--aws-zone-match-parent`, `--zone-id-filter=<HOSTED_ZONE_ID>`. 이름 범위(`origin-lab`만)와 TXT 소유 표시는 그대로라 상용 레코드는 안전. (2026-12-04, 커밋 db6365c)
+- **이후(2026-12-05)**: 앱마다 이름을 적는 `domainFilters`를 없앴다(앱이 늘어도 고칠 것 없게). 보호는 TXT 소유 표시 + 영역 ID 제한 + `origin-` 이름 규칙.
 - **반영 앞당기기**: `kubectl -n argocd annotate application platform-external-dns argocd.argoproj.io/refresh=hard --overwrite`
 - **정상 로그**: `Desired change: CREATE origin-lab.nc2030.com A`
 

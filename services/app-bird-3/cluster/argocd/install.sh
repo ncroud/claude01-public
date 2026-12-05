@@ -36,7 +36,7 @@ origin=$(aws ssm get-parameter --name /app-bird-3/origin-verify --with-decryptio
 [[ $origin =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "중단: origin-verify 값 형식(영문·숫자 32자 이상)" >&2; exit 1; }
 sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRET__|$origin|" "$here/appset-apps.yaml" | kubectl apply -f -
 unset origin
-kubectl apply -f "$here/appset-platform.yaml"
+kubectl apply -f "$here/appset-settings.yaml"
 
 echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"
 for f in "$here"/../apps/*/app.yaml; do

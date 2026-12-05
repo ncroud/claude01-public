@@ -1,20 +1,12 @@
-# app-bird-3 IAM (사람 작업용 권한)
+# 템플릿과 비교하는 정책 원본
 
-루트로 한 번 적용한다. 절차와 이유는 `docs/services/app-bird-3/infra/runbook.md` 0-1장, 범위는 `docs/services/app-bird-3/infra/infrastructure.md` 8장.
+CloudFormation 템플릿(`../cfn/`) 안의 정책은 이 JSON과 같아야 한다. CI가 `ops/check/check-cfn.py`로 비교한다(한쪽만 고치는 실수 방지).
+손으로 적용하는 정책(사람 권한, CI 역할)은 `../../manual/iam/`.
 
-| 파일 | 내용 |
+| 파일 | 쓰는 곳 |
 |---|---|
-| `lab-operators-policy.json` | 그룹 `lab-operators`에 붙이는 고객 관리형 정책 `lab-operators-policy` |
-| `ci-role-trust.json` | CI 역할 `app-bird-3-ci`의 신뢰 정책(GitHub OIDC, `claude01`의 `main`만) |
-| `ci-role-policy.json` | CI 역할 인라인 정책 `app-bird-3-ci-ecr`: ECR 로그인, `app-bird-3/*` 저장소 push만 |
-| `pod-lab-trust.json` | 파드 역할 `app-bird-3-lab` 신뢰 정책(EKS Pod Identity) |
-| `pod-lab-policy.json` | 파드 역할 인라인 정책 `app-bird-3-lab-table`: 테이블 `app-bird-3-data`만, 앱이 쓰는 6개 동작만(계정 ID 없음) |
-| `ci-role-frontend-policy.json` | CI 역할 인라인 정책 `app-bird-3-ci-frontend`: lab 프런트 버킷 목록 보기·올리기만(계정 ID 없음) |
+| `pod-lab-trust.json` | 파드 역할 신뢰 정책(EKS Pod Identity). `base.yaml` LbcRole·ExternalDnsRole, `app.yaml` PodRole이 모두 같은 것 |
+| `pod-lbc-policy.json` | `base.yaml` LbcRole: AWS Load Balancer Controller 공식 정책(v3.7.1 `docs/install/iam_policy.json` 그대로). 차트를 올리면 같은 버전으로 바꾼다 |
+| `pod-external-dns-policy.json` | `base.yaml` ExternalDnsRole. 호스팅 영역 목록은 앱 값에서 오므로(`config.py zones`) 비교에서 뺀다 |
 
-`<ACCOUNT_ID>`는 붙여 넣을 때 계정 ID로 바꾼다(저장소에는 적지 않는다).
-
-이름 규칙: 이 정책으로 만들 수 있는 자원은 이름이 `app-bird-3-`로 시작해야 한다(IAM 역할·정책·인스턴스 프로파일, S3 버킷, DynamoDB 테이블, ECR 저장소 `app-bird-3/…`). CloudFormation 스택은 `lab-`로 시작해야 바꾸거나 지울 수 있다.
-| `pod-lbc-policy.json` | 파드 역할 `app-bird-3-lbc` 인라인 정책: AWS Load Balancer Controller 공식 정책(v3.7.1 `docs/install/iam_policy.json` 그대로). 차트를 올리면 같은 버전으로 바꾼다 |
-| `pod-external-dns-policy.json` | 파드 역할 `app-bird-3-external-dns` 인라인 정책: 호스트 영역 `nc2030.com` 하나의 레코드만 바꿈 |
-
-파드 역할 3개(`app-bird-3-lab`, `-lbc`, `-external-dns`)는 같은 신뢰 정책 `pod-lab-trust.json`(EKS Pod Identity)을 쓴다.
+앱 파드 역할의 권한(테이블)은 `app.yaml` 템플릿이 앱의 `table` 값으로 만든다.

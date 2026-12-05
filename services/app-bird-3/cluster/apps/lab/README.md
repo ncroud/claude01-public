@@ -1,7 +1,7 @@
 # 앱 `lab` 매니페스트 (네임스페이스 app-bird-3)
 
 <!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->
-## 구성 (`app.yaml` + `platform.yaml` 기본값)
+## 구성 (`app.yaml` + `settings.yaml` 기본값)
 
 | 부분 | 있음 | 자원 | 만드는 곳 |
 |---|---|---|---|

@@ -135,7 +135,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for try in 1 2 3 4; do
             git fetch -q origin main && git reset -q --hard origin/main
-            result=$(python3 services/app-bird-3/cluster/tools/set-tag.py "$APP" "$TAG" | tee /dev/stderr | tail -1)
+            result=$(python3 services/app-bird-3/cluster/tools/ci/set-tag.py "$APP" "$TAG" | tee /dev/stderr | tail -1)
             if [ "$result" != changed ]; then
               echo "### 매니페스트 태그: 바꾸지 않음 ($result)" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi

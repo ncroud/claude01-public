@@ -10,7 +10,7 @@ import os
 
 import boto3
 
-REGION = os.environ.get("AWS_REGION", "ap-northeast-2")   # up.sh가 platform.yaml region으로 넘김
+REGION = os.environ.get("AWS_REGION", "ap-northeast-2")   # up.sh가 settings.yaml region으로 넘김
 PREFIX = os.environ.get("NAME", "app-bird-3")
 
 

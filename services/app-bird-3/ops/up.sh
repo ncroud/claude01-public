@@ -6,8 +6,8 @@
 #   --pause           단계마다 물어봄(Enter 실행 / s 건너뜀 = 그 단계는 손으로 / q 그만)
 #   --only a,b        그 단계만      --skip a,b  그 단계 빼고(손으로 할 때)
 #   --from a / --to a 어디서부터·어디까지      --dry-run  실행하지 않고 순서만
-#   값: 공통 services/app-bird-3/platform.yaml, 앱별 cluster/apps/<앱>/app.yaml(aws). 보기: python3 services/app-bird-3/ops/config.py show
-#   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(platform.yaml cluster.kubernetesVersion보다 우선)
+#   값: 공통 services/app-bird-3/settings.yaml, 앱별 cluster/apps/<앱>/app.yaml(aws). 보기: python3 services/app-bird-3/ops/config.py show
+#   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(settings.yaml cluster.kubernetesVersion보다 우선)
 # 비용: cluster 단계부터 시간당 약 0.22달러(infra 10-8). 모든 단계는 다시 돌려도 결과가 같다.
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
@@ -19,7 +19,12 @@ step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 �
 step_base() {
   local p=()
   local c d; c=$(cfg p network.subnetCidrC); d=$(cfg p network.subnetCidrD)
-  stack_exists $NAME-base || { [[ -n $c && -n $d ]] || die "base 첫 배포는 platform.yaml network.subnetCidrC·D 필요(cfn/README 가져오기 메모)"; }
+  if ! stack_exists $NAME-base && [[ -z $c || -z $d ]]; then   # 처음: 손으로 만든 서브넷이 있으면 그 값을 읽어 쓴다(가져오기와 같은 값)
+    c=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=$NAME-public-${AWS_REGION}c --query 'Subnets[0].CidrBlock' --output text 2>/dev/null)
+    d=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=$NAME-public-${AWS_REGION}d --query 'Subnets[0].CidrBlock' --output text 2>/dev/null)
+    [[ $c == */* && $d == */* ]] || die "base 첫 배포: settings.yaml network.subnetCidrC·D를 적는다(기존 서브넷 없음)"
+    echo "   기존 서브넷 값 사용: $c, $d (settings.yaml에 적어 두면 다음부터 이 조회 생략)"
+  fi
   [[ -n $c ]] && p+=(SubnetCidrC="$c" SubnetCidrD="$d")
   p+=(VpcCidr="$(cfg p network.vpcCidr)" DnsZoneIds="$(cfg zones)")
   deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
@@ -55,7 +60,7 @@ step_cluster() {
   local ids; ids=$(cfg identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
   role=$(cfg p cluster.deployRole)
   deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" \
-    NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
+    NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeCapacity="$(cfg p cluster.capacity)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
     OperatorUserName="$(cfg p cluster.operator)" ${role:+DeployRoleName=$role}
 }
 step_kubeconfig() {

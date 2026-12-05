@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-APPS = pathlib.Path(__file__).resolve().parent.parent / "apps"
+APPS = pathlib.Path(__file__).resolve().parents[2] / "apps"
 
 
 def git(*a: str) -> subprocess.CompletedProcess:

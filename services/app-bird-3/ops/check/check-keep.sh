@@ -10,7 +10,7 @@ mode=${1:?사용: bash check-keep.sh pre|post}
 [[ $mode == pre || $mode == post ]] || { echo "사용: bash check-keep.sh pre|post" >&2; exit 2; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
-cfg() { python3 "$here/../config.py" "$@"; }   # 값: platform.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
+cfg() { python3 "$here/../config.py" "$@"; }   # 값: settings.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
 _env=$(cfg env) && APPS=$(cfg apps) || { echo "값 파일 오류(python3 ops/config.py check)" >&2; exit 2; }
 eval "$_env"; unset _env; R=$AWS_REGION
 SSM_OV=$(cfg p secrets.originVerify); SSM_DK=$(cfg p secrets.deployKey)

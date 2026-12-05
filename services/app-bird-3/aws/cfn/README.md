@@ -1,6 +1,6 @@
 # app-bird-3 CloudFormation 템플릿
 
-손으로 만든 자원(runbook 4-2·4-4, 2026-12-03~04 실측)을 옮긴 템플릿. **앱 이름이 들어간 파일은 없다**: 템플릿에는 값(기본값)이 없다. 공통값은 `../../platform.yaml`, 앱별 값은 `cluster/apps/<앱>/app.yaml`의 `aws:`에 두고, `ops/up.sh`가 `ops/config.py`로 읽어 매개변수로 넘긴다.
+손으로 만든 자원(runbook 4-2·4-4, 2026-12-03~04 실측)을 옮긴 템플릿. **앱 이름이 들어간 파일은 없다**: 템플릿에는 값(기본값)이 없다. 공통값은 `../../settings.yaml`, 앱별 값은 `cluster/apps/<앱>/app.yaml`의 `aws:`에 두고, `ops/up.sh`가 `ops/config.py`로 읽어 매개변수로 넘긴다.
 
 | 파일 | 스택 이름 | 리전 | 내용 | 수명 |
 |---|---|---|---|---|

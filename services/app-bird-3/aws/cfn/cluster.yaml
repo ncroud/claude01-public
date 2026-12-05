@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::LanguageExtensions   # 앱 목록 반복(Fn::ForEach)
 Description: app-bird-3 cluster (서울, 켰다 껐다) - EKS, 애드온, 노드그룹, Pod Identity, 접근 항목. lab-D022·D029, runbook 4-4 B~D.
 # 스택 이름: app-bird-3-cluster. 지우기 전에 ApplicationSet apps 삭제 → ALB 0개 확인(runbook 4-4 F, infra 10-9).
-# 값은 ops/up.sh가 platform.yaml에서 넘긴다(기본값을 두지 않음). base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 AppIdentities 매개변수로 반복한다(앱 목록 = Git cluster/apps/*/app.yaml, ops/config.py가 만듦).
+# 값은 ops/up.sh가 settings.yaml에서 넘긴다(기본값을 두지 않음). base 스택 출력(Export)을 가져다 쓴다. 앱 Pod Identity는 AppIdentities 매개변수로 반복한다(앱 목록 = Git cluster/apps/*/app.yaml, ops/config.py가 만듦).
 
 Parameters:
   KubernetesVersion:
@@ -11,7 +11,11 @@ Parameters:
     AllowedPattern: "^1\\.[0-9]{2}$"
   NodeInstanceTypes:
     Type: CommaDelimitedList
-    Description: platform.yaml cluster.nodeTypes(arm64 Graviton만, AmiType이 ARM. 온디맨드는 앞에서부터 우선)
+    Description: settings.yaml cluster.nodeTypes(arm64 Graviton만, AmiType이 ARM. 온디맨드는 앞에서부터 우선)
+  NodeCapacity:
+    Type: String
+    AllowedValues: [ON_DEMAND, SPOT]
+    Description: settings.yaml cluster.capacity
   NodeDesired:
     Type: Number
   NodeMax:
@@ -106,7 +110,7 @@ Resources:
       NodeRole: !ImportValue app-bird-3-eks-node-role
       Subnets: !Split [",", !ImportValue app-bird-3-subnets]
       AmiType: AL2023_ARM_64_STANDARD
-      CapacityType: ON_DEMAND
+      CapacityType: !Ref NodeCapacity
       InstanceTypes: !Ref NodeInstanceTypes
       ScalingConfig:
         DesiredSize: !Ref NodeDesired

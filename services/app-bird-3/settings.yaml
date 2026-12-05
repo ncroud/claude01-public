@@ -12,11 +12,12 @@ tags:                            # 모든 스택에 붙는 태그(앱 스택에�
 
 network:
   vpcCidr: 10.0.0.0/16
-  subnetCidrC: null              # null: 이미 있는 base 스택 값 유지. 처음 배포 전 실제 값(손으로 만든 서브넷)을 적는다
+  subnetCidrC: null              # null: base 스택이 있으면 그 값 유지, 없으면 손으로 만든 서브넷(app-bird-3-public-…c)을 읽어 씀. 확인되면 적어 둔다
   subnetCidrD: null
 
 cluster:
   kubernetesVersion: null        # null: 기존 cluster 스택 값 → 없으면 AWS 기본 버전. 환경 변수 K8S_VERSION이 가장 우선
+  capacity: ON_DEMAND            # ON_DEMAND | SPOT(약 60~70% 저렴, AWS가 2분 예고 후 회수할 수 있음. SPOT이면 nodeTypes 2개 이상)
   nodeTypes: [c7g.large]         # 여러 개 가능(앞에서부터 우선, 부족하면 다음). arm64(Graviton)만, 같은 크기만(파드 수 계산이 같도록)
   nodeDesired: 1
   nodeMax: 3

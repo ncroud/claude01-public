@@ -8,7 +8,7 @@
 - 데이터 자원(S3, DynamoDB, ECR)은 `DeletionPolicy: Retain`.
 
 ## 0-1. IAM 준비 (루트, 한 번)
-1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/aws/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
+1. IAM → 정책 → 정책 생성 → JSON에 `services/app-bird-3/manual/iam/lab-operators-policy.json` 붙여넣기 → 이름 `lab-operators-policy`. 저장 전 정책 검사 경고를 확인한다.
 2. IAM → 사용자 그룹 → `lab-operators` 생성 → 위 정책만 연결.
 3. IAM → 사용자 → `lab` 생성 → 그룹 `lab-operators`에 추가 → MFA 등록(권장). CLI용 접근 키가 필요하면 이때 만들고 값은 채팅·문서에 쓰지 않는다.
 4. 확인: `lab`으로 CloudShell(서울)에서 허용 6개(EKS·ECR·VPC 조회, us-east-1 CloudFormation, 버킷 목록, IAM 읽기)는 성공, 거부 6개(us-west-2, Lightsail, 상용 calc DynamoDB 테이블, Lambda, IAM 사용자 생성)는 실패하는지. 2026-12-03 전부 통과.
@@ -25,9 +25,9 @@
 - Budgets는 알림만 하고 몇 시간 늦다. 삭제 후 남은 자원 확인은 2장 스크립트로 한다.
 
 ## 0-3. CI 역할과 GitHub 설정 (사용자 `lab`, 한 번)
-1. IAM → 역할 → 역할 생성 → **사용자 지정 신뢰 정책** → `services/app-bird-3/aws/iam/ci-role-trust.json` 붙여넣기(`<ACCOUNT_ID>` 바꿈). 신뢰 조건의 `sub`는 app-bird-2 CI 역할과 같은 형식(저장소·조직 ID 포함)이다.
+1. IAM → 역할 → 역할 생성 → **사용자 지정 신뢰 정책** → `services/app-bird-3/manual/iam/ci-role-trust.json` 붙여넣기(`<ACCOUNT_ID>` 바꿈). 신뢰 조건의 `sub`는 app-bird-2 CI 역할과 같은 형식(저장소·조직 ID 포함)이다.
 2. 권한 정책은 고르지 않고 다음 → 이름 `app-bird-3-ci`, 태그 `Service=app-bird-3`, `Env=lab`, `ManagedBy=manual` → 생성.
-3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/aws/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
+3. 역할 → 권한 → 인라인 정책 생성 → JSON에 `services/app-bird-3/manual/iam/ci-role-policy.json`(`<ACCOUNT_ID>` 바꿈) → 이름 `app-bird-3-ci-ecr`.
 4. GitHub `claude01` → Settings → Secrets and variables → Actions → **New repository secret**: 이름 `LAB_CI_ROLE_ARN`, 값 = 역할 ARN.
 5. 워크플로 `.github/workflows/app-bird-3-image.yml`은 `main`에 있어야 실행된다. **기본은 자동**: `main`에서 앱 코드(`services/app-bird-2/pod/`, 그것이 쓰는 `backend/`, 설정, `services/app-bird-3/build/image/`)가 바뀌면 빌드한다. 수동 실행(Actions → app-bird-3-image → Run workflow)도 된다. 자동을 끄려면 같은 화면의 Variables 탭에서 저장소 변수 `LAB_IMAGE_AUTO=false`. 4번 시크릿이 없으면 빌드를 건너뛰고 알림만 남긴다.
 6. 확인: 실행 요약의 이미지 주소, ECR에 커밋 7자리 태그 이미지(약 15MB, 첫 빌드 14.98MB, arm64). 실행 요약에 캐시 적중 여부가 나온다.
@@ -136,7 +136,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 - 상용 `calc.nc2030.com`이 그대로 열리는지 확인한다.
 
 **7) 화면 CI (`.github/workflows/app-bird-3-frontend.yml`)**
-1. CI 역할 `app-bird-3-ci` → 권한 → 권한 추가 → 인라인 정책 생성 → JSON에 `services/app-bird-3/aws/iam/ci-role-frontend-policy.json` 그대로 붙여넣기(계정 ID 없음) → 이름 `app-bird-3-ci-frontend`. 기존 `app-bird-3-ci-ecr`은 건드리지 않는다. 권한: 프런트 버킷 목록 보기, 파일 올리기만. 지우기와 CloudFront 권한은 없다.
+1. CI 역할 `app-bird-3-ci` → 권한 → 권한 추가 → 인라인 정책 생성 → JSON에 `services/app-bird-3/manual/iam/ci-role-frontend-policy.json` 그대로 붙여넣기(계정 ID 없음) → 이름 `app-bird-3-ci-frontend`. 기존 `app-bird-3-ci-ecr`은 건드리지 않는다. 권한: 프런트 버킷 목록 보기, 파일 올리기만. 지우기와 CloudFront 권한은 없다.
 2. 기본 자동: `main`에서 화면 코드·설정(app-bird-2 frontend, wasm, config, app-bird-3 frontend·config)이 바뀌면 배포. 끄기: 저장소 변수 `LAB_FRONTEND_AUTO=false`. 수동 실행: Actions → app-bird-3-frontend → Run workflow.
 3. 올리는 방식: `assets/`(1년 캐시) 먼저, 화면 HTML·`config.json`·`robots.txt`는 `no-cache`로 나중. 그래서 CloudFront 무효화가 필요 없다. 지난 `assets/`는 지우지 않는다(열린 화면 보호, 크기가 작음).
 4. 확인(워크플로가 함): 화면 HTML, `noindex`, `config.json`, `robots.txt`의 `Disallow: /`.
@@ -219,7 +219,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 파일: `services/app-bird-3/cluster/argocd/`(README 참고). 클러스터가 생긴 날 `bash install.sh` 한 번.
 
 **A. 사용자 `lab`에 SSM 저장 권한 추가 (루트, 한 번)**
-- IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/aws/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
+- IAM → 정책 `lab-operators-policy` → 편집 → `services/app-bird-3/manual/iam/lab-operators-policy.json` 전체로 바꿈. 추가된 것: `OwnSsmParameters`(서울 `/app-bird-3/*` 파라미터만 만들기·지우기).
 
 **B. 읽기 전용 배포 키 (사용자 `lab`, CloudShell, 한 번)**
 - 먼저(조직 Owner, 한 번): GitHub 조직 `ncroud` → Settings → Member privileges → Deploy keys 허용(lab-D019). 꺼져 있으면 Deploy keys 화면에 "Disabled by ncroud"가 보인다.

@@ -11,7 +11,7 @@ on:
       - services/app-bird-3/cluster/**
       - services/app-bird-3/aws/**
       - services/app-bird-3/ops/**
-      - services/app-bird-3/platform.yaml
+      - services/app-bird-3/settings.yaml
       - services/app-bird-3/build/config/**
       - services/app-bird-2/config/**
       - services/app-bird-2/backend/tools/**
@@ -49,10 +49,10 @@ jobs:
           cfn-lint --regions ap-northeast-2 -- services/app-bird-3/aws/cfn/{base,cluster,app,app-data}.yaml
           cfn-lint --regions us-east-1 -- services/app-bird-3/aws/cfn/app-edge.yaml
       - name: 공용 검사(ArgoCD, 앱 등록 정보, 플랫폼, ingress)
-        run: python3 services/app-bird-3/cluster/tools/check-manifests.py common
+        run: python3 services/app-bird-3/cluster/tools/ci/check-manifests.py common
       - name: 앱마다 kustomize 묶기 + 형식 검사
         run: |
           for d in services/app-bird-3/cluster/apps/*/; do
             kubectl kustomize "$d" > /tmp/rendered.yaml
-            python3 services/app-bird-3/cluster/tools/check-manifests.py app "$d" < /tmp/rendered.yaml
+            python3 services/app-bird-3/cluster/tools/ci/check-manifests.py app "$d" < /tmp/rendered.yaml
           done

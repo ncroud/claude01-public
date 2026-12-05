@@ -13,7 +13,7 @@ Parameters:
     Default: ""
   EcrKeepImages:
     Type: Number
-    Description: ECR 최근 N개 유지(platform.yaml appDefaults.ecrKeepImages, 앱이 덮어쓸 수 있음)
+    Description: ECR 최근 N개 유지(settings.yaml appDefaults.ecrKeepImages, 앱이 덮어쓸 수 있음)
     MinValue: 1
     MaxValue: 1000
 
