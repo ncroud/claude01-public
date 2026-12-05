@@ -15,7 +15,7 @@
 | lab-Q04 | 확정 | 관리형 노드그룹 크기 | 사용자 2026-12-03: **c7g.large 2대**(arm64, 계산형). 앱 파드 CPU 요청 1.5/상한 2·메모리 512Mi가 1대에 1개. t4g(버스트형)는 계산이 크레딧을 소진해 제외. 관측 단계에서 메모리 큰 노드 추가 검토 | lab-D002 | `infra/infrastructure.md` 7장 |
 | lab-Q05 | 이월 | 인프라 스택 배포를 CI로 옮기나 | 수동 설치와 템플릿화를 익힌 뒤 결정 | lab-D006 | `infra/infrastructure.md` 5장 |
 | lab-Q06 | 이월 | 클러스터가 꺼졌을 때 `/api` 오류를 어떻게 보여 주나 | CloudFront 사용자 정의 오류 응답(S3 안내 파일). 사용자 2026-12-04: 나중에 | lab-D004 | `infra/infrastructure.md` 2장 |
-| lab-Q07 | 확인대기 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | `--import-existing-resources` 지원 범위 확인, 안 되면 IaC 생성기 | lab-D010 | `infra/runbook.md` 3장 |
+| lab-Q07 | 확정 | 남겨 둔(Retain) 자원을 다시 스택에 넣는 방식 | 사용자 2026-12-05 A안 실행 완료: base는 삭제 후 스택으로 새로 만듦, data·app은 가져오기(import), ACM 인증서·Route 53 레코드는 가져오기 미지원이라 스택이 새로 만듦(lab 도메인 약 10분 끊김). 확인: https 200, check-keep pre(배포 키 제외) 통과. 절차 `manual/README.md` 처음 한 번 | lab-D010 | `infra/runbook.md` 3장 |
 | lab-Q11 | 확정 | `main` 브랜치 보호가 켜져 있나(CI가 매니페스트 태그를 `main`에 직접 커밋할 수 있나) | 켜져 있으면 CI가 태그 변경 PR을 만들거나 CI만 예외 허용. 꺼져 있으면 직접 커밋(`GITHUB_TOKEN` 커밋은 워크플로를 다시 실행하지 않음). 2026-12-04 확인: 이미지 CI 봇이 `main`에 직접 커밋(8a0c793) 성공 → 보호 꺼짐, 직접 커밋 방식 | lab-Q02 | `infra/infrastructure.md` 5장 |
 | lab-Q12 | 확정 | ECR 수명 주기 규칙 | 사용자 2026-12-03: **최근 30개 유지**, 넘으면 오래된 것부터 만료. 정책 파일 `services/app-bird-3/manual/ecr-lifecycle-policy.json`, 지금은 콘솔로 적용하고 템플릿화 때 `lab-base`에 넣음 | lab-D010 | `infra/infrastructure.md` 2-1장 |
 | lab-Q13 | 확정 | 이미지 CI 빌드 캐시 | 사용자 2026-12-03: **의존성 층 분리 + 캐시 저장**. Dockerfile plan/deps/build 단계, `actions/cache`에 BuildKit 로컬 캐시(키 = 의존성 파일 해시). 의존성이 바뀔 때만 다시 만든다. CI에서 캐시 적중 시간은 아직 확인 전(다음 실행) | lab-Q02 | `infra/infrastructure.md` 5장 |
