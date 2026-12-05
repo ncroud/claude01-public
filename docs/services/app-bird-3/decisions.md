@@ -35,6 +35,7 @@
 | lab-D028 | **비용 태그 키는 `Service`로 통일**(2026-12-04, Claude 실수 정정): 비용 할당 태그로 활성화된 키는 `Service`(runbook 0-2, ECR). runbook 2·3단계와 lab-D023·ALB 태그에 `Project`로 잘못 적었던 것을 `Service=app-bird-3`로 고침. 앱별은 `App=<앱>`(비용 할당 태그로 활성화 필요) | 2026-12-04 |
 | lab-D029 | **자동화 경로: CloudFormation → `install.sh`, 나중에 GitHub Actions로.** 클러스터 켜기 = ① `aws cloudformation deploy`(VPC·EKS·실행 템플릿·노드그룹·Pod Identity, 완료 대기) ② `aws eks update-kubeconfig` ③ `bash install.sh`(ArgoCD 부트스트랩, 이후 깃에서 자동 배포) ④ `/api/health` 확인. 끄기 = Ingress 삭제 → 스택 삭제. 순서: 손으로 만들고 기록 → 템플릿 → CloudShell `up.sh`로 검증 → 같은 스크립트를 GitHub Actions(수동 실행만)로. CI는 ECR용 `app-bird-3-ci`와 분리한 배포 역할(예: `app-bird-3-deploy`) + 템플릿 안 EKS 접근 항목. helm은 클러스터 밖(CloudShell·CI)에서 부트스트랩 때만 쓰고 노드에 두지 않는다(노드는 교체되고, 관리자 권한을 노드에 주지 않기 위해). 관리형 ArgoCD(EKS Capabilities)는 요금·CFN 지원 확인 뒤 대안 | 2026-12-04 |
 | lab-D030 | **테이블이 없으면 같은 이름으로 자동 생성 + 관리자 자동 등록. PITR은 쓰지 않는다.** `app-<앱>-data` 스택이 `app-bird-3-data`를 만든다(있으면 그대로, 삭제 방지). 관리자 아이디·argon2id 해시는 SSM SecureString `/app-bird-3/lab/admin`에 보관(비밀번호는 어디에도 저장 안 함) → 켜기 때 관리자 항목이 **없을 때만** 등록(여러 번 실행해도 같음). `admin-set.py`가 비밀번호를 바꿀 때 SSM 값도 같이 바꾸게 고친다. 세션·잠금·그 밖 데이터는 빈 상태로 시작(복구 안 함). 구현은 IaC 템플릿 때 | 2026-12-04 |
+| lab-D031 | **값은 두 곳**: 공통 `services/app-bird-3/settings.yaml`, 앱별 `cluster/apps/<앱>/app.yaml`(`aws:`·`allowFrom`). `appDefaults`는 앱이 덮어쓸 수 있다. 템플릿·스크립트에는 값이 없고 `ops/config.py`만 읽는다. 앱 사이는 기본 차단(원본: 앱별 비밀 헤더, 파드: NetworkPolicy), 허용은 설정으로. 스팟은 클러스터 단위(`cluster.capacity`), **앱별 스팟은 Karpenter 단계에서**(노드그룹 분리는 하지 않음) | 사용자 2026-12-05 |
 
 ## 변경 이력
 | 날짜 | 내용 |
@@ -55,3 +56,4 @@
 
 | 2026-12-04 | lab-D029 추가(사용자: CloudFormation→install.sh→GitHub Actions 자동화 경로) |
 | 2026-12-04 | lab-D030 추가(사용자: 테이블 자동 재생성·관리자 자동 등록, PITR 안 씀) |
+| 2026-12-05 | lab-D031 추가(사용자: 값 구조화·앱 간 기본 차단, 앱별 스팟은 Karpenter 때) |
