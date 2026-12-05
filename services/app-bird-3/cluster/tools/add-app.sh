@@ -117,6 +117,10 @@ metadata:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
     alb.ingress.kubernetes.io/tags: Service=app-bird-3,App=$app,Env=lab
+    alb.ingress.kubernetes.io/healthcheck-path: /health          # 앱의 상태 확인 경로로 고친다(lab은 /api/health)
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=70
+    external-dns.alpha.kubernetes.io/hostname: $host              # Route 53 레코드(values.yaml domainFilters에도 추가)
+    # ALB 전체 설정(idle_timeout 70초 등)은 그룹의 첫 Ingress(lab)가 정한다. 여기서 다르게 쓰면 충돌하니 넣지 않는다.
 spec:
   ingressClassName: alb
   rules:
