@@ -20,6 +20,7 @@
 | 12 | `tmp-apply.sh`를 Ctrl+C로 멈춘 뒤 확인 명령이 모두 실패 | 4 |
 | 13 | ALB 직접 접속이 응답 없이 끝남(종료 코드 28) | 5 (정상) |
 | 14 | (예상) NetworkPolicy를 켠 뒤 파드가 Ready가 안 됨 / ALB 대상 unhealthy | 켜기 |
+| 15 | Ingress `ADDRESS`가 비어 있고 LBC 로그에 `certificate signed by unknown authority` | 켜기(argocd) |
 
 ---
 
@@ -105,3 +106,15 @@
 - **확인**: `kubectl -n <ns> describe pod | tail -20`(probe 실패?), `kubectl -n <ns> get networkpolicy`, 대상 그룹 상태.
 - **원인 후보**: ① ALB가 아직 옛 서브넷에 있음(ALB 전용 서브넷 태그가 반영되기 전 생성) ② kubelet 상태 확인이 막힘 ③ vpc-cni 네트워크 정책 기능 꺼짐.
 - **임시 해결**: `settings.yaml` `cluster.networkPolicy: false` → `up.sh --only cluster`(정책 객체는 있어도 적용 안 됨). 원인을 찾은 뒤 다시 켠다.
+
+## 15. Ingress `ADDRESS`가 비어 있음, LBC 로그 `certificate signed by unknown authority`
+- **증상(2026-12-05 실측)**: lab 앱이 `Synced/Progressing`에서 멈춤, `kubectl get ingress -A`의 ADDRESS가 빔. `kubectl -n kube-system logs deploy/aws-load-balancer-controller`에 `failed calling webhook "vingress.elbv2.k8s.aws" ... x509: certificate signed by unknown authority`.
+- **원인**: LBC 차트는 렌더할 때마다 웹훅용 자체 CA를 새로 만든다. ArgoCD가 처음 배포 중 다시 시도하면 비밀 `aws-load-balancer-tls`(서버 인증서)와 웹훅 설정의 `caBundle`(믿을 CA)이 서로 다른 회차가 된다. 두 값은 ArgoCD 비교에서 빼 두어(`appset-platform.yaml` ignoreDifferences) 스스로 바로잡지 않는다.
+- **자동 처리**: `install.sh`가 platform 등록 직후 두 값을 비교해 다르면 맞추고 컨트롤러를 다시 시작한다.
+- **손으로 할 때**:
+  ```bash
+  CA=$(kubectl -n kube-system get secret aws-load-balancer-tls -o jsonpath='{.data.ca\.crt}'); for n in $(kubectl get validatingwebhookconfiguration,mutatingwebhookconfiguration -o name | grep aws-load-balancer); do kubectl get $n -o json | jq --arg ca "$CA" '.webhooks[].clientConfig.caBundle=$ca' | kubectl replace -f -; done
+  kubectl -n kube-system rollout restart deploy/aws-load-balancer-controller
+  ```
+  1~3분 뒤 `kubectl get ingress -A`에 ADDRESS가 나온다.
+- 시작 직후 잠깐 나오는 `no endpoints available for service "aws-load-balancer-webhook-service"`는 컨트롤러가 뜨기 전이라 정상.

@@ -44,6 +44,35 @@ sed -e "s|__REGISTRY__|$reg|" -e "s|__ORIGIN_SECRETS__|${pairs# }|" "$here/appse
 unset pairs v
 kubectl apply -f "$here/appset-platform.yaml"
 
+# LB Controller 웹훅 인증서 맞추기(troubleshooting 15): 차트가 렌더마다 자체 CA를 새로 만들어,
+#   ArgoCD가 재시도하면 비밀(aws-load-balancer-tls)과 웹훅 caBundle이 서로 다른 회차가 될 수 있다.
+#   그러면 ALB가 안 생긴다("certificate signed by unknown authority"). 비밀의 ca.crt로 맞추고 컨트롤러를 다시 시작한다.
+echo "▶ LB Controller 웹훅 인증서 확인(최대 5분 대기)"
+for i in $(seq 1 30); do
+  kubectl -n kube-system get secret aws-load-balancer-tls >/dev/null 2>&1 \
+    && kubectl get validatingwebhookconfiguration -o name 2>/dev/null | grep -q aws-load-balancer && break
+  sleep 10
+done
+CA=$(kubectl -n kube-system get secret aws-load-balancer-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null || true)
+if [[ -z $CA ]]; then
+  echo "  ⚠️ 비밀 aws-load-balancer-tls 없음: 건너뜀(troubleshooting 15를 손으로)"
+else
+  fixed=0
+  for n in $(kubectl get validatingwebhookconfiguration,mutatingwebhookconfiguration -o name | grep aws-load-balancer); do
+    if kubectl get "$n" -o json | jq -e --arg ca "$CA" '[.webhooks[].clientConfig.caBundle] | all(. == $ca)' >/dev/null; then
+      echo "  ✅ $n 일치"
+    else
+      kubectl get "$n" -o json | jq --arg ca "$CA" '.webhooks[].clientConfig.caBundle=$ca' | kubectl replace -f - >/dev/null
+      echo "  🔧 $n caBundle을 비밀 값으로 맞춤"; fixed=1
+    fi
+  done
+  if [[ $fixed = 1 ]]; then
+    kubectl -n kube-system rollout restart deploy/aws-load-balancer-controller
+    kubectl -n kube-system rollout status deploy/aws-load-balancer-controller --timeout=180s
+  fi
+fi
+unset CA
+
 echo "▶ 동기화 확인(앱마다 최대 5분): cluster/apps/*/app.yaml"
 for f in "$here"/../apps/*/app.yaml; do
   app=$(sed -n 's/^name: *\([^ #]*\).*/\1/p' "$f"); ns=$(sed -n 's/^namespace: *\([^ #]*\).*/\1/p' "$f")
