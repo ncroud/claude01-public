@@ -32,6 +32,7 @@ aws:
   #   domain: $app.nc2030.com
   #   originDomain: ${host:-origin-$app.nc2030.com}
   #   frontendBucket: app-bird-3-$app-frontend-<임의 접미사>
+  #   hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com(다른 도메인이면 그 영역)
 Y
 cat > "$d/base/01-namespace.yaml" <<Y
 apiVersion: v1

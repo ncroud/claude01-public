@@ -28,8 +28,10 @@ Parameters:
     Description: app-bird-3-app-<앱>-edge(us-east-1) 출력
     AllowedPattern: "^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$"
   HostedZoneId:
-    Type: AWS::Route53::HostedZone::Id
-    Default: <HOSTED_ZONE_ID>
+    Type: String
+    Default: ""
+    Description: 화면 도메인의 Route 53 호스팅 영역(app.yaml web.hostedZoneId). 화면이 없으면 비움
+    AllowedPattern: "^$|^Z[A-Z0-9]{5,31}$"
   OriginVerify:
     Type: String
     NoEcho: true

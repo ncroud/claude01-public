@@ -8,7 +8,7 @@ pairs = [  # (템플릿, 논리 ID, 키, json 파일)
     ("base.yaml", "LbcRole", "trust", "pod-lab-trust.json"),
     ("base.yaml", "LbcRole", "policy", "pod-lbc-policy.json"),
     ("base.yaml", "ExternalDnsRole", "trust", "pod-lab-trust.json"),
-    ("base.yaml", "ExternalDnsRole", "policy", "pod-external-dns-policy.json"),
+    ("base.yaml", "ExternalDnsRole", "policy", "pod-external-dns-policy.json"),  # 영역 Resource는 매개변수라 비교에서 뺀다
     ("app.yaml", "PodRole", "trust", "pod-lab-trust.json"),
     # 앱 역할 권한은 app.yaml이 테이블 이름으로 만든다(앱마다 다름). iam/pod-lab-policy.json은 손 절차용 기록
 ]
@@ -27,6 +27,9 @@ bad = 0
 for tpl, rid, key, f in pairs:
     got = block((root / "cfn" / tpl).read_text(), rid, key)
     want = json.loads((root / "iam" / f).read_text())
+    for d in (got, want):  # 호스팅 영역 목록은 app.yaml에서 오므로(base DnsZoneIds) 모양만 비교
+        for st in d.get("Statement", []):
+            if st.get("Sid") == "ChangeLabZoneRecords": st["Resource"] = "<zones>"
     ok = got == want
     bad += not ok
     print(f"{'✅' if ok else '❌'} {tpl} {rid} {key} = iam/{f}")

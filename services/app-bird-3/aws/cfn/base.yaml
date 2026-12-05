@@ -4,6 +4,9 @@ Description: app-bird-3 base (서울, 유지) - VPC·서브넷·엔드포인트,
 # 정책 JSON은 ../iam/*.json과 같아야 한다(ops/check/check-cfn.py가 비교).
 
 Parameters:
+  DnsZoneIds:
+    Type: CommaDelimitedList
+    Description: external-dns가 레코드를 바꿀 수 있는 호스팅 영역(모든 앱 app.yaml web.hostedZoneId, ops/app-config.py zones가 만듦)
   VpcCidr:
     Type: String
     Default: 10.0.0.0/16
@@ -497,7 +500,7 @@ Resources:
                     "route53:ListResourceRecordSets",
                     "route53:ListTagsForResources"
                   ],
-                  "Resource": "arn:aws:route53:::hostedzone/<HOSTED_ZONE_ID>"
+                  "Resource": { "Fn::Split": [",", { "Fn::Sub": ["arn:aws:route53:::hostedzone/${Z}", { "Z": { "Fn::Join": [",arn:aws:route53:::hostedzone/", { "Ref": "DnsZoneIds" }] } }] }] }
                 },
                 {
                   "Sid": "ListZones",

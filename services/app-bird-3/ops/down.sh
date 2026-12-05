@@ -16,11 +16,12 @@ step_alb() {
   die "ALB가 5분 넘게 남음 → 스택을 지우지 않고 멈춤(LBC 로그: kubectl -n kube-system logs deploy/aws-load-balancer-controller)"
 }
 step_dns() {   # 화면 있는 앱의 원본 레코드(external-dns가 지움). 남아도 비용은 없다
-  local a o i r
+  local a o z i r
   for a in $(python3 "$OPS/app-config.py" apps); do
     o=$(python3 "$OPS/app-config.py" get "$a" web.originDomain); [[ -n $o ]] || continue
+    z=$(python3 "$OPS/app-config.py" get "$a" web.hostedZoneId)
     for i in $(seq 1 12); do
-      r=$(aws route53 list-resource-record-sets --hosted-zone-id <HOSTED_ZONE_ID> --query "ResourceRecordSets[?Name=='$o.'&&Type=='A'].Type" --output text)
+      r=$(aws route53 list-resource-record-sets --hosted-zone-id "$z" --query "ResourceRecordSets[?Name=='$o.'&&Type=='A'].Type" --output text)
       [[ -z $r ]] && break; sleep 10
     done
     [[ -z $r ]] && echo "   ✅ [$a] $o 레코드 없음" || echo "   ⚠ [$a] $o 레코드가 남음(비용 없음, 다음 켜기 때 external-dns가 고침)"

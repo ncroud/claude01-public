@@ -10,7 +10,7 @@ Parameters:
     Type: String
   HostedZoneId:
     Type: AWS::Route53::HostedZone::Id
-    Default: <HOSTED_ZONE_ID>
+    Description: app.yaml web.hostedZoneId
 
 Resources:
   Certificate:

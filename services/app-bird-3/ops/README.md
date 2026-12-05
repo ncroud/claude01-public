@@ -46,4 +46,12 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 1. `bash services/app-bird-3/cluster/tools/add-app.sh <앱> ...` → 새 `app.yaml`의 `aws:` 블록에서 필요한 줄 주석 해제.
 2. `python3 services/app-bird-3/ops/app-config.py check`
 3. `APP=<앱> bash services/app-bird-3/ops/up.sh --only data,edge,app` → 클러스터가 켜져 있으면 `--only cluster`(Pod Identity 추가).
-4. 아직 손: `ops/check/check-keep.sh`는 lab 고정이라 새 앱 항목을 넣어야 한다.
+4. 점검(`check-keep.sh`)·끄기(`down.sh`)는 app.yaml을 읽어 앱마다 반복하므로 고칠 것 없음.
+
+### 도메인
+| 경우 | 할 일 |
+|---|---|
+| `nc2030.com` 아래 새 이름 | `web:`에 이름만. `external-dns/values.yaml` `domainFilters`에 originDomain 한 줄(빠지면 check가 알려 줌) |
+| 다른 도메인 | (손) Route 53 호스팅 영역 준비 → `web.hostedZoneId`에 영역 ID → `values.yaml`에 `--zone-id-filter=<ID>` 한 줄 → `up.sh --only base`(external-dns 권한에 영역 추가) |
+
+ALB는 몇 개 앱·도메인이든 1대(`group.name: app-bird-3`), 앱마다 늘어나는 것은 인증서·CloudFront·ALB 규칙 하나.

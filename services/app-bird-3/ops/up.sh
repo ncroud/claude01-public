@@ -20,6 +20,7 @@ step_base() {
   local p=()
   stack_exists $NAME-base || { [[ -n ${SUBNET_C:-} && -n ${SUBNET_D:-} ]] || die "base 첫 배포는 SUBNET_C·SUBNET_D 필요(cfn/README 가져오기 메모)"; }
   [[ -n ${SUBNET_C:-} ]] && p+=(SubnetCidrC="$SUBNET_C" SubnetCidrD="$SUBNET_D")
+  p+=(DnsZoneIds="$(python3 "$OPS/app-config.py" zones)")
   deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
 }
 # 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/app-config.py). APP=<앱>을 주면 그 앱만.

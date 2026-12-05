@@ -4,6 +4,7 @@
   python3 app-config.py identities           # cluster 스택 AppIdentities: 앱.네임스페이스.서비스계정,...
   python3 app-config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 app-config.py get <앱> <키>        # 예: admin, table, web.domain
+  python3 app-config.py zones                # base 스택 DnsZoneIds: 모든 앱 호스팅 영역(쉼표)
   python3 app-config.py describe <앱>        # 이 앱의 구성(AWS 자원·클러스터 파일) 표
   python3 app-config.py readme               # 각 앱 README.md의 "구성" 칸을 describe 결과로 다시 씀
   python3 app-config.py check                # 형식 검사 + README 구성 칸이 최신인지(CI·up.sh 첫 단계)"""
@@ -14,7 +15,8 @@ APPS = pathlib.Path(__file__).resolve().parents[1] / "cluster" / "apps"
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 KEYS = {"serviceAccount", "table", "admin", "web"}
-WEB = {"domain", "originDomain", "frontendBucket"}
+WEB = {"domain", "originDomain", "frontendBucket", "hostedZoneId"}
+EXTDNS = pathlib.Path(__file__).resolve().parents[1] / "cluster" / "platform" / "external-dns" / "values.yaml"
 
 
 def load() -> dict:
@@ -40,9 +42,18 @@ def errors(apps: dict) -> list:
             if set(web) != WEB: e.append(f"{n}: web에는 {sorted(WEB)}가 모두 있어야 함")
             for k in ("domain", "originDomain"):
                 if k in web and not HOST.match(str(web[k])): e.append(f"{n}: web.{k} 형식")
+            if "hostedZoneId" in web and not re.match(r"^Z[A-Z0-9]{5,31}$", str(web["hostedZoneId"])): e.append(f"{n}: web.hostedZoneId 형식")
             if "frontendBucket" in web and not str(web["frontendBucket"]).startswith("app-bird-3-"): e.append(f"{n}: frontendBucket은 app-bird-3-로 시작")
     doms = [a["aws"]["web"]["domain"] for a in apps.values() if "web" in a["aws"] and a["aws"]["web"]]
     if len(doms) != len(set(doms)): e.append("도메인이 겹침")
+    # external-dns(Git, ArgoCD가 적용)가 모든 앱의 원본 이름·영역을 다루는지
+    v = yaml.safe_load(EXTDNS.read_text())
+    filt = set(v.get("domainFilters") or [])
+    zf = {x.split("=", 1)[1] for x in v.get("extraArgs") or [] if x.startswith("--zone-id-filter=")}
+    for n, a in apps.items():
+        web = a["aws"].get("web") or {}
+        if web.get("originDomain") and web["originDomain"] not in filt: e.append(f"{n}: external-dns values.yaml domainFilters에 {web['originDomain']} 추가 필요")
+        if web.get("hostedZoneId") and web["hostedZoneId"] not in zf: e.append(f"{n}: external-dns values.yaml에 --zone-id-filter={web['hostedZoneId']} 추가 필요")
     return e
 
 
@@ -52,10 +63,10 @@ def params(n: str, a: dict, stack: str) -> list:
     if stack == "data":
         p.append(f"TableName={w.get('table', '')}")
     elif stack == "edge":
-        p.append(f"Domain={web['domain']}")
+        p += [f"Domain={web['domain']}", f"HostedZoneId={web['hostedZoneId']}"]
     elif stack == "app":
         p += [f"TableName={w.get('table', '')}", f"Domain={web.get('domain', '')}",
-              f"OriginDomain={web.get('originDomain', '')}", f"FrontendBucketName={web.get('frontendBucket', '')}"]
+              f"OriginDomain={web.get('originDomain', '')}", f"FrontendBucketName={web.get('frontendBucket', '')}", f"HostedZoneId={web.get('hostedZoneId', '')}"]
     return p
 
 
@@ -73,7 +84,7 @@ def describe(n: str, a: dict) -> str:
          f"| 데이터 | {has('table' in w)} | {'DynamoDB `' + w['table'] + '`' if 'table' in w else '없음'} | `aws/cfn/app-data.yaml` |",
          f"| AWS 권한 | {has('serviceAccount' in w)} | {'역할 `app-bird-3-' + n + '` ↔ `' + a['namespace'] + '/' + str(w['serviceAccount']) + '`' if 'serviceAccount' in w else '없음'} | `aws/cfn/app.yaml` + `cluster.yaml` |",
          f"| 관리자 자동 등록 | {has(w.get('admin'))} | {'SSM `/app-bird-3/' + n + '/admin`' if w.get('admin') else '없음'} | `ops/up.sh` admin |",
-         f"| 화면·CDN | {has(bool(web))} | {'`' + web['domain'] + '` → CloudFront → S3 `' + web['frontendBucket'] + '`' if web else '없음'} | `aws/cfn/app.yaml`, `app-edge.yaml` |",
+         f"| 화면·CDN | {has(bool(web))} | {'`' + web['domain'] + '`(영역 `' + web['hostedZoneId'] + '`) → CloudFront → S3 `' + web['frontendBucket'] + '`' if web else '없음'} | `aws/cfn/app.yaml`, `app-edge.yaml` |",
          f"| API 공개 | {has(bool(a.get('ingressServices')))} | {'`' + web.get('domain', '?') + '/api` → CloudFront → `' + web.get('originDomain', '?') + '`(ALB) → Service ' + ', '.join(a['ingressServices']) if a.get('ingressServices') else '없음(클러스터 안에서만)'} | `ingress/`(LB Controller·external-dns) |",
          "", f"클러스터 안(네임스페이스 `{a['namespace']}`, ArgoCD가 Git에서 올림): " + ", ".join(f"`{f}`" for f in files), END]
     return "\n".join(r)
@@ -113,6 +124,8 @@ def main(argv):
         for k in argv[2].split("."):
             v = (v or {}).get(k, "") if isinstance(v, dict) else ""
         print("true" if v is True else "" if v in (False, None) else v)
+    elif cmd == "zones":
+        print(",".join(sorted({a["aws"]["web"]["hostedZoneId"] for a in apps.values() if a["aws"].get("web")})))
     elif cmd == "describe":
         print(describe(argv[1], apps[argv[1]]))
     elif cmd == "readme":

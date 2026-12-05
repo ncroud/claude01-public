@@ -11,3 +11,4 @@ aws:
     domain: lab.nc2030.com
     originDomain: origin-lab.nc2030.com
     frontendBucket: <FRONTEND_BUCKET>
+    hostedZoneId: <HOSTED_ZONE_ID>   # nc2030.com. 다른 도메인이면 그 영역 ID(external-dns values.yaml에도 추가, check가 확인)
