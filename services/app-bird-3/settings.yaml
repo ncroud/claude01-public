@@ -25,7 +25,7 @@ cluster:
   nodeMax: 3
   operator: lab                  # kubectl 관리자 권한을 줄 IAM 사용자
   deployRole: null
-  networkPolicy: true            # 파드 간 접근 기본 차단(같은 앱·ALB·app.yaml allowFrom만 허용). vpc-cni 기능, 추가 비용 없음               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
+  networkPolicy: false           # (2026-12-05 사용자: 일단 끔. 정책 파일은 생성되지만 적용 안 됨) 파드 간 접근 기본 차단(같은 앱·ALB·app.yaml allowFrom만 허용). vpc-cni 기능, 추가 비용 없음               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
 
 secrets:                         # 비밀 값의 "위치"만(값은 SSM, 손으로 넣음)
   deployKey: /app-bird-3/argocd/deploy-key
