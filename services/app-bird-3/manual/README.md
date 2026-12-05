@@ -75,4 +75,4 @@ base는 지우고 새로 만들고(무료), 나머지는 가져온다(import). A
 | 6 | `bash services/app-bird-3/manual/tmp-q07-delete-records.sh lab --apply` → 바로 `up.sh --only app` | lab 레코드 다시 만들기, 새 인증서로 교체(도메인 5~15분 끊김) |
 | 7 | `curl -s -o /dev/null -w '%{http_code}\n' https://lab.nc2030.com/` → `check-keep.sh pre` | 확인 |
 | 8 | 손으로 만든 옛 인증서 2개 삭제(사용 중 아님 확인 뒤) | 정리 |
-끝나면 `tmp-q07-*` 스크립트는 지운다.
+2026-12-05 완료(옛 인증서 2개 삭제까지). `tmp-q07-*` 스크립트는 다른 앱을 옮길 때 다시 쓸 수 있어 임시로 남겨 둔다.
