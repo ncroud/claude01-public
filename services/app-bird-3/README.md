@@ -2,6 +2,25 @@
 
 앱 코드는 app-bird-2를 그대로 쓴다. 이 폴더에는 그 앱을 lab에 맞게 **만들고(build)**, **AWS 자원을 정의하고(aws)**, **클러스터에 올리고(cluster)**, **켜고 끄는(ops 자동 / manual 손)** 파일만 있다. 문서는 `docs/services/app-bird-3/`.
 
+## 무엇을 하려면 어디로
+**자동** = 스크립트가 한다(`ops/`, `cluster/tools/`, CI). **손** = 사람이 콘솔·명령으로 한다(`manual/`, 절차는 `docs/.../infra/runbook.md`). 같은 일을 둘 다로 할 수 있으면 둘 다 적었다.
+
+| 하고 싶은 일 | 자동 | 손 |
+|---|---|---|
+| 클러스터 켜기 | `bash ops/up.sh` (`--pause` 단계마다 멈춤) | `manual/README.md` "켜기" 표(단계별 대응) |
+| 클러스터 끄기 | `bash ops/down.sh` | `manual/README.md` "끄기" 표 |
+| 켜기 전·끈 뒤 점검 | `bash ops/check/check-keep.sh pre\|post` (`up`·`down`이 자동으로 부름) | — |
+| 값 보기·바꾸기 | 보기: `python3 ops/config.py show` | 고치기: `settings.yaml`(공통), `cluster/apps/<앱>/app.yaml`(앱별) |
+| 앱 추가·삭제 | `bash cluster/tools/add-app.sh` · `remove-app.sh` → `up.sh --only data,edge,app` | 새 앱 비밀 헤더 만들기(`manual/README.md`) |
+| 앱 새 버전 배포 | main에 코드 병합 → 이미지 CI → 태그 커밋 → ArgoCD | ArgoCD 없이: `manual/tmp/tmp-apply.sh` |
+| 화면 배포 | main 병합 → 화면 CI → S3 | — |
+| 사람·CI 권한 | — | `manual/iam/` (루트가 콘솔에서 적용) |
+| 파드·컨트롤러 권한 | `aws/iam/` 원본 → 템플릿에 들어감(`up.sh`) | — |
+| 비밀 값(비밀 헤더, 관리자, 배포 키) | — | `manual/README.md` "항상 손", 배포 키는 runbook 4-5 B |
+| 문제가 생기면 | — | `docs/services/app-bird-3/infra/troubleshooting.md` |
+| 일회용·임시 스크립트 | — | `manual/tmp/` |
+
+## 폴더
 | 폴더 | 뜻 | 누가 / 언제 |
 |---|---|---|
 | `build/config/` | lab 설정 덮어쓰기(`lab-overrides.yaml`, `apply_overrides.py`) | 화면 빌드, 파드 설정 생성 때 |

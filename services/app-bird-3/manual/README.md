@@ -42,9 +42,12 @@ aws ssm put-parameter --name /app-bird-3/<앱>/origin-verify --type SecureString
 ## 이 폴더 파일
 | 파일 | 용도 |
 |---|---|
-| `tmp-apply.sh` | ArgoCD 없이 `kubectl apply -k`로 앱 배포(4단계 실측용) |
-| `tmp-add-api-behaviors.sh` | CloudFront `/api/*` 동작 추가(손 시절, 이제 `aws/cfn/app.yaml`에 포함) |
+| `iam/` | 사람이 콘솔에서 적용하는 권한(사용자 `lab`, CI 역할, 파드 정책). 스택이 쓰는 권한은 `aws/iam/` |
 | `ecr-lifecycle-policy.json` | ECR 최근 30개 유지(lab-Q12, 이제 `app-data.yaml`에 포함) |
+| `tmp/` | **일회용·임시 스크립트**(평소 절차엔 안 씀, 필요할 때 다시 씀) |
+| `tmp/tmp-apply.sh` | ArgoCD 없이 `kubectl apply -k`로 앱 배포(4단계 실측용, 문제 분리용) |
+| `tmp/tmp-add-api-behaviors.sh` | CloudFront `/api/*` 동작 추가(손 시절, 이제 `aws/cfn/app.yaml`에 포함) |
+| `tmp/tmp-q07-*` | 손 자원 → 스택 이전(아래 Q07 기록) |
 
 ### ECR 손으로 만들기
 콘솔: ECR → 저장소 생성 → 이름 `app-bird-3/<앱>`, 태그 변경 불가(Immutable), 태그 `Service=app-bird-3`·`Env=lab`·`App=<앱>` → 아래 수명 주기 적용.
