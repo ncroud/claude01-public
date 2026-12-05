@@ -37,6 +37,7 @@
 | lab-Q29 | 확정 | `origin-lab`(ALB)으로 CloudFront를 거치지 않고 직접 들어오는 것을 막는 방법(5단계) | **lab-D027**: 관리형 접두사 목록 + 비밀 헤더(사용자 2026-12-04) | lab-D027 | `infra/runbook.md` 4-6장 |
 | lab-Q30 | 확정 | port-forward용 사용자 PC 접속 자격 증명(lab-D017) | 사용자 `lab`은 정책상 액세스 키를 스스로 만들 수 없다. 루트가 그날 쓸 키를 만들고 끝나면 지우거나, 다른 방식(IAM Identity Center 등)을 정한다. **사용자 2026-12-04: `aws login`**(콘솔 로그인으로 임시 자격 증명, 고정 키 없음, Identity Center는 복잡해서 안 씀). 준비: 그룹 `lab-operators`에 AWS 관리형 정책 `SignInLocalDevelopmentAccess`(2026-12-04 연결 완료), PC에서 `aws login` 성공(user/lab, 2026-12-04). 클러스터 날 PC에 kubectl. 평소 작업은 CloudShell | lab-D017 | `services/app-bird-3/manual/iam/lab-operators-policy.json` |
 | lab-Q31 | 이월 | 도메인 이름 규칙(사용자 주소·원본 주소) | 앱별 매개변수라 언제 정해도 구조는 그대로(lab-D025). 후보: `<앱>.lab.nc2030.com` / `<앱>.origin-lab.nc2030.com`, 기존 calc 주소 유지 여부. 사용자 2026-12-04: 두 번째 앱 추가 때 정한다 | lab-D025 | `infra/infrastructure.md` 10-5 |
+| lab-Q32 | 이월 | 노드 고장 때 끊김을 줄일지(노드 2대 + 파드를 노드마다 나눠 배치) | 2026-12-05 실험: 노드 1대 갑자기 종료 → 약 2분 50초 끊김, 파드 2개로는 못 막음. 노드 2대면 거의 안 끊김(스팟 1대 더, 시간당 약 0.03달러). lab은 1대 유지, 8단계(Karpenter)에서 정함 | — | `infra/infrastructure.md` 10-10장 |
 
 ## B. 확인할 사실
 - [ ] 2026-12-05 Cost Explorer: 2026-12-04 실습 실제 비용(EKS·EC2·ELB, 추정 약 0.4달러, 시간당 약 0.22달러) → infra 10-8 단가 보정. 같은 날 `App` 비용 배분 태그 활성화

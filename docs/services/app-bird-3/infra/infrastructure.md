@@ -434,3 +434,19 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 5. EKS 버전 고정·지원 종료 전 갱신(연장 지원은 시간당 0.60달러).
 6. 끄기 순서 고정: 앱 ApplicationSet → ALB 0개(시간 제한, 넘으면 중단) → 플랫폼 → (7단계 PVC, 8단계 NodePool) → 스택.
 7. 점검: `services/app-bird-3/ops/check/check-keep.sh pre`(켜기 전: A·B가 다 있나) / `post`(끄기 뒤: A·B 남았나 + D 0개). 조회만 함. 워크플로의 첫 단계·마지막 단계로 넣는다.
+
+### 10-10. 가용성 실험 (2026-12-05, 노드 1대·api 파드 2개)
+클러스터를 `up.sh`로 한 번에 켠 뒤, 1초마다 `curl https://lab.nc2030.com/api/health`(3초 제한)를 부르며 실험했다.
+
+| # | 실험 | 명령 | 결과 |
+|---|---|---|---|
+| 1 | 파드 하나 지우기 | `kubectl -n app-bird-3 delete pod <하나>` | 계속 200. 남은 파드가 받고 새 파드가 뜸 |
+| 2 | 배포 흉내 | `kubectl -n app-bird-3 rollout restart deploy/api` | 계속 200. `maxSurge: 0, maxUnavailable: 1`로 하나씩 교체 |
+| 3 | 손으로 바꾸기 | `kubectl -n app-bird-3 scale deploy/api --replicas=1` | ArgoCD(selfHeal)가 몇 초 안에 2개로 되돌림 |
+| 4 | 노드 갑자기 종료 | `aws ec2 terminate-instances`(스팟 c7g.large 1대) | **약 2분 50초 끊김**(응답 없음 `000`) → 새 노드(같은 c7g.large 스팟) → 저절로 복구 |
+
+- 실험 4 시간표: 종료 13:36:25 → 끊김 13:36:38 → 새 노드 Ready 약 13:38:40 → 200 13:39:27. 파드는 옛 노드가 죽자 바로 다시 만들어져 노드를 기다렸고, 이미지가 작아(약 15MB) 새 노드에서 금방 떴다.
+- 뜻: 파드 2개는 파드 고장·배포에는 효과가 있지만 **노드가 1대면 노드 고장 때 같이 끊긴다.**
+- 실제 스팟 회수는 2분 전 알림이 있어 노드그룹이 미리 새 노드를 띄울 수 있다. 실험 4는 예고 없는 가장 나쁜 경우.
+- 다음 판단(lab-Q32): 노드 2대 + 파드를 노드마다 나눠 배치(스팟 1대 더, 시간당 약 0.03달러)하면 노드 고장 때도 거의 안 끊긴다. lab은 지금 1대로 두고 8단계(Karpenter)에서 정한다.
+
