@@ -4,7 +4,7 @@
 up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
   python3 config.py show                     # 공통값·앱별 값(최종) 한눈에
   python3 config.py env                      # 셸 변수(NAME, AWS_REGION, EDGE_REGION, TAGS) - steps.sh가 eval
-  python3 config.py p <키>                   # 공통값 하나. 예: cluster.nodeType (null이면 빈 줄)
+  python3 config.py p <키>                   # 공통값 하나. 예: cluster.nodeTypes (null이면 빈 줄)
   python3 config.py apps                     # aws 블록이 있는 앱 이름(한 줄에 하나)
   python3 config.py get <앱> <키>            # 앱 값(기본값 반영). 예: admin, table, web.domain
   python3 config.py identities               # cluster 스택 AppIdentities: 앱.네임스페이스.서비스계정,...
@@ -72,8 +72,12 @@ def errors(pf: dict, apps: dict) -> list:
     for k in ("name", "region", "edgeRegion", "tags", "network", "cluster", "secrets"):
         if k not in pf: e.append(f"platform.yaml: {k} 없음")
     if set(pf.get("appDefaults") or {}) - DEFAULTABLE: e.append(f"platform.yaml appDefaults: 모르는 키 {sorted(set(pf['appDefaults']) - DEFAULTABLE)}")
-    nt = dig(pf, "cluster.nodeType") or ""
-    if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", nt): e.append(f"platform.yaml cluster.nodeType {nt}: arm64(Graviton, 예 c7g.large)만")
+    nts = dig(pf, "cluster.nodeTypes")
+    if not isinstance(nts, list) or not nts: e.append("platform.yaml cluster.nodeTypes: 목록 1개 이상(예 [c7g.large])")
+    else:
+        for nt in nts:
+            if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", str(nt)): e.append(f"platform.yaml cluster.nodeTypes {nt}: arm64(Graviton, 예 c7g.large)만")
+        if len({str(nt).split(".")[-1] for nt in nts}) > 1: e.append("platform.yaml cluster.nodeTypes: 크기가 같아야 함(예 모두 large)")
     v = dig(pf, "cluster.kubernetesVersion")
     if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("platform.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")
     for n, a in apps.items():

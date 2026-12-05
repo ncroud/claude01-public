@@ -55,7 +55,7 @@ step_cluster() {
   local ids; ids=$(cfg identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
   role=$(cfg p cluster.deployRole)
   deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" \
-    NodeInstanceType="$(cfg p cluster.nodeType)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
+    NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
     OperatorUserName="$(cfg p cluster.operator)" ${role:+DeployRoleName=$role}
 }
 step_kubeconfig() {

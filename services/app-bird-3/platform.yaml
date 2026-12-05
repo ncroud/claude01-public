@@ -17,7 +17,7 @@ network:
 
 cluster:
   kubernetesVersion: null        # null: 기존 cluster 스택 값 → 없으면 AWS 기본 버전. 환경 변수 K8S_VERSION이 가장 우선
-  nodeType: c7g.large            # arm64(Graviton)만(이미지가 arm64). 앱 파드 수 한도는 infra 문서 참고
+  nodeTypes: [c7g.large]         # 여러 개 가능(앞에서부터 우선, 부족하면 다음). arm64(Graviton)만, 같은 크기만(파드 수 계산이 같도록)
   nodeDesired: 1
   nodeMax: 3
   operator: lab                  # kubectl 관리자 권한을 줄 IAM 사용자
