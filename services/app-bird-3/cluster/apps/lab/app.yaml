@@ -1,6 +1,7 @@
 # 앱 등록 정보(ApplicationSet apps가 읽음). 이 파일이 있어야 배포된다.
 name: lab              # 앱 이름 = Application 이름, ECR app-bird-3/lab, 파드 역할 app-bird-3-lab
 namespace: app-bird-3  # 기본 규칙 lab-<앱>의 예외(lab-D026). AppProject apps의 허용 목록에 있어야 함
+allowFrom: []           # 이 앱 파드에 들어올 수 있는 다른 앱(NetworkPolicy). 비우면 같은 앱과 ALB만
 ingressServices: [api]   # Ingress가 가리키는 Service. 여기에 CloudFront 비밀 헤더 조건이 붙는다(lab-D027). Ingress가 없으면 []
 # 공통 기본값은 services/app-bird-3/settings.yaml appDefaults. 여기 쓴 키가 그 앱만 덮어쓴다.
 # AWS 쪽(ops/up.sh → CloudFormation app·data·edge 스택, cluster 스택 Pod Identity). 없는 키는 그 자원을 만들지 않는다.

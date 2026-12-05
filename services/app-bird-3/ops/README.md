@@ -69,4 +69,6 @@ APP=lab bash services/app-bird-3/ops/up.sh --only app     # 한 앱만
 | `nc2030.com` 아래 새 이름 | `web:`에 이름만(originDomain은 `origin-`으로 시작). 다른 파일은 고칠 것 없음 |
 | 다른 도메인 | (손) Route 53 호스팅 영역 준비 → `web.hostedZoneId`에 영역 ID → `values.yaml`에 `--zone-id-filter=<ID>` 한 줄 → `up.sh --only base`(external-dns 권한에 영역 추가) |
 
+**앱 사이 연결**: 기본 차단(NetworkPolicy, `settings.yaml` `cluster.networkPolicy`). 다른 앱이 이 앱 파드에 들어와야 하면 이 앱 `app.yaml`에 `allowFrom: [그 앱]` → `config.py gen`.
+
 ALB는 몇 개 앱·도메인이든 1대(`group.name: app-bird-3`), 앱마다 늘어나는 것은 인증서·CloudFront·ALB 규칙 하나.

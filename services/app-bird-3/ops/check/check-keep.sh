@@ -28,7 +28,7 @@ for r in eks-cluster eks-node lbc external-dns ci $APPS; do
   has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
 done
 has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text
-q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Name,Values="$NAME-public-*" --query 'length(Subnets)' --output text \
+q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Service,Values=$NAME --query 'length(Subnets)' --output text \
   && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }
 has "실행 템플릿 $NAME-node" aws ec2 describe-launch-templates --region $R --launch-template-names $NAME-node --query 'LaunchTemplates[].LaunchTemplateName' --output text
 for p in "$SSM_DK" $(cfg secrets | cut -d" " -f2); do

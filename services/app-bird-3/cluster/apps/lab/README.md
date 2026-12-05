@@ -1,6 +1,6 @@
 # 앱 `lab` 매니페스트 (네임스페이스 app-bird-3)
 
-<!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->
+<!-- 구성: 자동 생성(ops/config.py gen), 손으로 고치지 않음 -->
 ## 구성 (`app.yaml` + `settings.yaml` 기본값)
 
 | 부분 | 있음 | 자원 | 만드는 곳 |
@@ -11,8 +11,9 @@
 | 관리자 자동 등록 | ✅ | SSM `/app-bird-3/lab/admin` | `ops/up.sh` admin |
 | 화면·CDN | ✅ | `lab.nc2030.com`(영역 `<HOSTED_ZONE_ID>` (공통 기본값)) → CloudFront → S3 `<FRONTEND_BUCKET>` | `aws/cfn/app.yaml`, `app-edge.yaml` |
 | API 공개 | ✅ | `lab.nc2030.com/api` → CloudFront → `origin-lab.nc2030.com`(공유 ALB) → Service api | `ingress/`(LB Controller·external-dns) |
+| 들어오는 연결 | ✅ | 같은 앱, 공유 ALB만(나머지 차단) | `base/05-networkpolicy.yaml`(자동 생성), `app.yaml` allowFrom |
 
-클러스터 안(네임스페이스 `app-bird-3`, ArgoCD가 Git에서 올림): `app.yaml`, `base/01-namespace.yaml`, `base/02-serviceaccount.yaml`, `base/03-deployment.yaml`, `base/04-service.yaml`, `base/kustomization.yaml`, `base/settings.lab.json`, `ingress/06-ingress.yaml`, `kustomization.yaml`
+클러스터 안(네임스페이스 `app-bird-3`, ArgoCD가 Git에서 올림): `app.yaml`, `base/01-namespace.yaml`, `base/02-serviceaccount.yaml`, `base/03-deployment.yaml`, `base/04-service.yaml`, `base/05-networkpolicy.yaml`, `base/kustomization.yaml`, `base/settings.lab.json`, `ingress/06-ingress.yaml`, `kustomization.yaml`
 <!-- 구성 끝 -->
 
 

@@ -22,6 +22,7 @@ cat > "$d/app.yaml" <<Y
 # 앱 등록 정보(ApplicationSet apps가 읽음). 이 파일이 있어야 배포된다.
 name: $app
 namespace: $ns
+allowFrom: []   # 이 앱 파드에 들어올 수 있는 다른 앱(NetworkPolicy). 비우면 같은 앱과 ALB만
 ingressServices: [$( [ -n "$host" ] && echo "$app" )]   # Ingress가 가리키는 Service(비밀 헤더 조건, lab-D027)
 # AWS 쪽(ops/up.sh가 읽음, 값 검사: python3 services/app-bird-3/ops/config.py check). 필요한 줄만 남긴다.
 aws:
@@ -96,6 +97,7 @@ resources:
   - 02-serviceaccount.yaml
   - 03-deployment.yaml
   - 04-service.yaml
+  - 05-networkpolicy.yaml
 # 이미지 태그: 이미지 CI가 커밋한다(set-tag.py $app <태그>). 0000000은 아직 이미지가 없다는 뜻.
 images:
   - name: app-bird-3/$app
@@ -160,17 +162,16 @@ PY
 esac
 
 cd "$repo"
-python3 services/app-bird-3/ops/config.py readme   # README 구성 칸(앱 구조 한눈에) 생성
+python3 services/app-bird-3/ops/config.py gen   # README 구성 칸, base/05-networkpolicy.yaml 생성
 python3 services/app-bird-3/cluster/tools/ci/check-manifests.py common
 echo
 echo "만든 폴더: services/app-bird-3/cluster/apps/$app/"
 cat <<T
 다음 순서(lab-D024):
   1. 뼈대 고치기: 이미지(빌드 정의는 build/), 포트, 자원, 점검. 필요하면 base에 설정·서비스 추가.
-  2. AWS(사용자, 지금은 콘솔/CLI, IaC 뒤에는 스택):
-     - ECR 저장소 app-bird-3/$app (수명 주기 정책: manual/README.md)
-     - AWS 권한이 필요하면 역할 app-bird-3-$app (신뢰 aws/iam/pod-lab-trust.json) + Pod Identity 연결 $ns/$app
-$( [ -n "$host" ] && echo "     - 원본 인증서(서울 ACM) $host, CloudFront(화면 있으면)" )
+  2. AWS: app.yaml aws 블록 주석 풀기 → python3 services/app-bird-3/ops/config.py check
+     → (화면 있으면) SSM 비밀 헤더 만들기(manual/README.md) → APP=$app bash services/app-bird-3/ops/up.sh --only data,edge,app
+     → 클러스터가 켜져 있으면 up.sh --only cluster(Pod Identity), --only argocd(비밀 헤더 반영)
   3. 이미지 CI(set-tag.py $app <태그>)로 첫 이미지 → 태그 0000000이 실제 태그로 바뀜
   4. 작업 브랜치 push → 매니페스트 검사 초록불 → main 병합(허락) → ArgoCD가 Application $app 생성
 T

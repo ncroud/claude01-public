@@ -16,6 +16,12 @@ Parameters:
   SubnetCidrD:
     Type: String
     Description: 2d 퍼블릭 서브넷. 손으로 만든 서브넷을 가져올 때는 실제 값과 같아야 한다
+  AlbSubnetCidrC:
+    Type: String
+    Description: ALB 전용 서브넷 2c(settings.yaml network.albSubnetCidrC). NetworkPolicy가 이 범위만 ALB로 허용
+  AlbSubnetCidrD:
+    Type: String
+    Description: ALB 전용 서브넷 2d
 
 Resources:
   Vpc:
@@ -83,7 +89,6 @@ Resources:
       MapPublicIpOnLaunch: true
       Tags:
         - { Key: Name, Value: app-bird-3-public-ap-northeast-2c }
-        - { Key: kubernetes.io/role/elb, Value: "1" }
         - { Key: karpenter.sh/discovery, Value: app-bird-3 }
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
@@ -101,10 +106,50 @@ Resources:
       MapPublicIpOnLaunch: true
       Tags:
         - { Key: Name, Value: app-bird-3-public-ap-northeast-2d }
-        - { Key: kubernetes.io/role/elb, Value: "1" }
         - { Key: karpenter.sh/discovery, Value: app-bird-3 }
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
+
+  # ALB 전용 서브넷(노드·파드와 분리). LB Controller가 태그 kubernetes.io/role/elb로 찾는다
+  AlbSubnetC:
+    Type: AWS::EC2::Subnet
+    Metadata:
+      cfn-lint: { config: { ignore_checks: [W3010] } }
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: ap-northeast-2c
+      CidrBlock: !Ref AlbSubnetCidrC
+      Tags:
+        - { Key: Name, Value: app-bird-3-alb-ap-northeast-2c }
+        - { Key: kubernetes.io/role/elb, Value: "1" }
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  AlbSubnetD:
+    Type: AWS::EC2::Subnet
+    Metadata:
+      cfn-lint: { config: { ignore_checks: [W3010] } }
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: ap-northeast-2d
+      CidrBlock: !Ref AlbSubnetCidrD
+      Tags:
+        - { Key: Name, Value: app-bird-3-alb-ap-northeast-2d }
+        - { Key: kubernetes.io/role/elb, Value: "1" }
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  AlbSubnetCRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref AlbSubnetC
+
+  AlbSubnetDRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref AlbSubnetD
 
   SubnetCRoutes:
     Type: AWS::EC2::SubnetRouteTableAssociation

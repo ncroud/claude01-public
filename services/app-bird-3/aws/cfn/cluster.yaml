@@ -12,6 +12,10 @@ Parameters:
   NodeInstanceTypes:
     Type: CommaDelimitedList
     Description: settings.yaml cluster.nodeTypes(arm64 Graviton만, AmiType이 ARM. 온디맨드는 앞에서부터 우선)
+  NetworkPolicy:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Description: settings.yaml cluster.networkPolicy(vpc-cni가 NetworkPolicy를 적용)
   NodeCapacity:
     Type: String
     AllowedValues: [ON_DEMAND, SPOT]
@@ -64,7 +68,7 @@ Resources:
       ClusterName: !Ref Cluster
       AddonName: vpc-cni
       ResolveConflicts: OVERWRITE
-      ConfigurationValues: '{"env":{"ENABLE_PREFIX_DELEGATION":"true"}}'
+      ConfigurationValues: !Sub '{"enableNetworkPolicy":"${NetworkPolicy}","env":{"ENABLE_PREFIX_DELEGATION":"true"}}'
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }

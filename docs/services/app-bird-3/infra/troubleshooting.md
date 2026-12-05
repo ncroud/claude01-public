@@ -19,6 +19,7 @@
 | 11 | `dig: command not found` | 공통 |
 | 12 | `tmp-apply.sh`를 Ctrl+C로 멈춘 뒤 확인 명령이 모두 실패 | 4 |
 | 13 | ALB 직접 접속이 응답 없이 끝남(종료 코드 28) | 5 (정상) |
+| 14 | (예상) NetworkPolicy를 켠 뒤 파드가 Ready가 안 됨 / ALB 대상 unhealthy | 켜기 |
 
 ---
 
@@ -98,3 +99,9 @@
 
 ## 13. ALB 직접 접속이 응답 없이 끝남(종료 코드 28)
 - **정상**이다(lab-D027). 보안 그룹이 CloudFront 접두사 목록만 허용해 시간 초과가 난다. 응답이 오면(404 포함) 차단이 깨진 것 → 보안 그룹 규칙 확인(2번 원인 3).
+
+## 14. (예상, 아직 실측 전) NetworkPolicy를 켠 뒤 파드 Ready 안 됨 / ALB 대상 unhealthy
+- **배경(2026-12-05)**: 앱마다 `base/05-networkpolicy.yaml`(자동 생성)이 들어오는 연결을 같은 앱·ALB 전용 서브넷(`settings.yaml` `network.albSubnetCidr*`)·`allowFrom`만 허용한다.
+- **확인**: `kubectl -n <ns> describe pod | tail -20`(probe 실패?), `kubectl -n <ns> get networkpolicy`, 대상 그룹 상태.
+- **원인 후보**: ① ALB가 아직 옛 서브넷에 있음(ALB 전용 서브넷 태그가 반영되기 전 생성) ② kubelet 상태 확인이 막힘 ③ vpc-cni 네트워크 정책 기능 꺼짐.
+- **임시 해결**: `settings.yaml` `cluster.networkPolicy: false` → `up.sh --only cluster`(정책 객체는 있어도 적용 안 됨). 원인을 찾은 뒤 다시 켠다.

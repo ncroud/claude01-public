@@ -26,7 +26,7 @@ step_base() {
     echo "   기존 서브넷 값 사용: $c, $d (settings.yaml에 적어 두면 다음부터 이 조회 생략)"
   fi
   [[ -n $c ]] && p+=(SubnetCidrC="$c" SubnetCidrD="$d")
-  p+=(VpcCidr="$(cfg p network.vpcCidr)" DnsZoneIds="$(cfg zones)")
+  p+=(VpcCidr="$(cfg p network.vpcCidr)" AlbSubnetCidrC="$(cfg p network.albSubnetCidrC)" AlbSubnetCidrD="$(cfg p network.albSubnetCidrD)" DnsZoneIds="$(cfg zones)")
   deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
 }
 # 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/config.py). APP=<앱>을 주면 그 앱만.
@@ -60,7 +60,7 @@ step_cluster() {
   local ids; ids=$(cfg identities); [[ -n $ids ]] || die "Pod Identity를 쓰는 앱이 없음(app.yaml aws.serviceAccount)"
   role=$(cfg p cluster.deployRole)
   deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" \
-    NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeCapacity="$(cfg p cluster.capacity)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
+    NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeCapacity="$(cfg p cluster.capacity)" NetworkPolicy="$(cfg p cluster.networkPolicy)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
     OperatorUserName="$(cfg p cluster.operator)" ${role:+DeployRoleName=$role}
 }
 step_kubeconfig() {

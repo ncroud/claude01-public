@@ -12,7 +12,7 @@ up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
   python3 config.py zones                    # base 스택 DnsZoneIds: 모든 앱 호스팅 영역(쉼표)
   python3 config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 config.py describe <앱>            # 이 앱의 구성 표
-  python3 config.py readme                   # 각 앱 README.md의 "구성" 칸을 다시 씀
+  python3 config.py gen                      # 앱마다 생성 파일 갱신: README.md "구성" 칸, base/05-networkpolicy.yaml
   python3 config.py check                    # 형식 검사 + README 최신 + external-dns 일치(CI·up.sh 첫 단계)"""
 import copy, pathlib, re, sys
 import yaml
@@ -27,7 +27,7 @@ ZONE = re.compile(r"^Z[A-Z0-9]{5,31}$")
 KEYS = {"serviceAccount", "table", "admin", "web", "ecrKeepImages"}   # 앱 aws 블록에 쓸 수 있는 키
 WEB = {"domain", "originDomain", "frontendBucket", "hostedZoneId", "originVerifyParam"}
 DEFAULTABLE = {"ecrKeepImages", "web"}                                # appDefaults에 둘 수 있는 키
-BEGIN, END = "<!-- 구성: 자동 생성(ops/config.py readme), 손으로 고치지 않음 -->", "<!-- 구성 끝 -->"
+BEGIN, END = "<!-- 구성: 자동 생성(ops/config.py gen), 손으로 고치지 않음 -->", "<!-- 구성 끝 -->"
 
 
 def platform() -> dict:
@@ -39,6 +39,35 @@ def merge(base: dict, over: dict) -> dict:
     for k, v in over.items():
         out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
     return out
+
+
+NETPOL = "05-networkpolicy.yaml"
+
+
+def netpol(pf: dict, n: str, a: dict, apps_all: dict) -> str:
+    """앱 네임스페이스의 들어오는 연결: 기본 차단, 같은 네임스페이스·공유 ALB 서브넷·allowFrom 앱만 허용."""
+    net = pf["network"]
+    allow = a.get("allowFrom") or []
+    lines = [f"# 자동 생성(ops/config.py gen). 손으로 고치지 않는다: 앱 {n}에 들어오는 연결은 아래만 허용, 나머지 차단.",
+             "# 바꾸려면 cluster/apps/<앱>/app.yaml allowFrom(다른 앱 이름 목록) 또는 settings.yaml network.albSubnetCidr*.",
+             "# 적용: settings.yaml cluster.networkPolicy가 true일 때 vpc-cni가 지킨다(false면 객체만 있고 효과 없음).",
+             "apiVersion: networking.k8s.io/v1", "kind: NetworkPolicy", "metadata:", "  name: default-ingress", f"  namespace: {a['namespace']}",
+             "spec:", "  podSelector: {}", "  policyTypes: [Ingress]", "  ingress:",
+             "    - from:   # 같은 앱(네임스페이스) 안", "        - podSelector: {}",
+             "    - from:   # 공유 ALB(target-type ip, ALB 전용 서브넷)",
+             f"        - ipBlock: {{ cidr: {net['albSubnetCidrC']} }}", f"        - ipBlock: {{ cidr: {net['albSubnetCidrD']} }}"]
+    for o in allow:
+        ns = apps_all[o]["namespace"]
+        lines += [f"    - from:   # allowFrom: 앱 {o}", "        - namespaceSelector:", f"            matchLabels: {{ kubernetes.io/metadata.name: {ns} }}"]
+    return "\n".join(lines) + "\n"
+
+
+def netpol_ok(pf: dict, n: str, a: dict, apps_all: dict, write=False) -> bool:
+    f = APPS / n / "base" / NETPOL
+    new = netpol(pf, n, a, apps_all)
+    old = f.read_text() if f.exists() else ""
+    if write and new != old: f.write_text(new)
+    return new == old
 
 
 def load(pf: dict) -> dict:
@@ -90,6 +119,15 @@ def errors(pf: dict, apps: dict) -> list:
     if cap == "SPOT" and isinstance(nts, list) and len(nts) < 2: e.append("settings.yaml cluster.capacity SPOT: nodeTypes를 2개 이상(회수 위험 분산)")
     v = dig(pf, "cluster.kubernetesVersion")
     if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("settings.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")
+    for k in ("albSubnetCidrC", "albSubnetCidrD"):
+        if not re.match(r"^[0-9]+(\.[0-9]+){3}/[0-9]+$", str(dig(pf, f"network.{k}"))): e.append(f"settings.yaml network.{k} 형식(CIDR)")
+    if not isinstance(dig(pf, "cluster.networkPolicy"), bool): e.append("settings.yaml cluster.networkPolicy: true 또는 false")
+    for n, a in apps.items():
+        for o in a.get("allowFrom") or []:
+            if o not in apps: e.append(f"{n}: allowFrom의 {o}는 없는 앱")
+            elif o == n: e.append(f"{n}: allowFrom에 자기 자신(같은 앱은 기본 허용)")
+        k = APPS / n / "base" / "kustomization.yaml"
+        if k.exists() and NETPOL not in k.read_text(): e.append(f"{n}: base/kustomization.yaml resources에 {NETPOL} 없음")
     for n, a in apps.items():
         raw, w = a["raw_aws"], a["aws"]
         if not NAME.match(n): e.append(f"{n}: 앱 이름 형식")
@@ -151,6 +189,7 @@ def describe(pf: dict, n: str, a: dict) -> str:
          f"| 관리자 자동 등록 | {has(w.get('admin'))} | {'SSM `/' + N + '/' + n + '/admin`' if w.get('admin') else '없음'} | `ops/up.sh` admin |",
          f"| 화면·CDN | {has(bool(web))} | {'`' + web['domain'] + '`(영역 `' + web['hostedZoneId'] + '`' + mark('hostedZoneId' in (raw.get('web') or {})) + ') → CloudFront → S3 `' + web['frontendBucket'] + '`' if web else '없음'} | `aws/cfn/app.yaml`, `app-edge.yaml` |",
          f"| API 공개 | {has(bool(a.get('ingressServices')))} | {'`' + web.get('domain', '?') + '/api` → CloudFront → `' + web.get('originDomain', '?') + '`(공유 ALB) → Service ' + ', '.join(a['ingressServices']) if a.get('ingressServices') else '없음(클러스터 안에서만)'} | `ingress/`(LB Controller·external-dns) |",
+         f"| 들어오는 연결 | ✅ | 같은 앱, 공유 ALB{', 앱 ' + ', '.join(a['allowFrom']) if a.get('allowFrom') else ''}만(나머지 차단) | `base/05-networkpolicy.yaml`(자동 생성), `app.yaml` allowFrom |",
          "", f"클러스터 안(네임스페이스 `{a['namespace']}`, ArgoCD가 Git에서 올림): " + ", ".join(f"`{f}`" for f in files), END]
     return "\n".join(r)
 
@@ -192,7 +231,7 @@ def main(argv):
     cmd = argv[0] if argv else "check"
     if cmd == "check":
         e = errors(pf, apps)
-        if not e: e += [f"{n}: README.md 구성 칸이 오래됨 → python3 services/app-bird-3/ops/config.py readme" for n, a in apps.items() if not readme_ok(pf, n, a)]
+        if not e: e += [f"{n}: README.md 구성 칸 또는 base/{NETPOL}이 오래됨 → python3 services/app-bird-3/ops/config.py gen" for n, a in apps.items() if not (readme_ok(pf, n, a) and netpol_ok(pf, n, a, apps))]
         for x in e: print("❌", x)
         if not e: print(f"✅ 공통값 + 앱 {len(apps)}개: {', '.join(apps) or '-'}")
         return 1 if e else 0
@@ -203,7 +242,8 @@ def main(argv):
         tags = " ".join(f"{k}={v}" for k, v in pf["tags"].items())
         print(f"NAME={pf['name']}\nAWS_REGION={pf['region']}\nAWS_DEFAULT_REGION={pf['region']}\nEDGE_REGION={pf['edgeRegion']}\nTAGS=({tags})")
     elif cmd == "p":
-        print(show_val(dig(pf, argv[1])))
+        v = dig(pf, argv[1])
+        print(str(v).lower() if isinstance(v, bool) else show_val(v))
     elif cmd == "apps":
         print("\n".join(apps))
     elif cmd == "identities":
@@ -218,9 +258,11 @@ def main(argv):
         print(show_val(dig(apps[argv[1]]["aws"], argv[2])))
     elif cmd == "describe":
         print(describe(pf, argv[1], apps[argv[1]]))
-    elif cmd == "readme":
+    elif cmd in ("gen", "readme"):
         for n, a in apps.items():
-            print(("그대로 " if readme_ok(pf, n, a, write=True) else "갱신 ") + n)
+            same = netpol_ok(pf, n, a, apps, write=True)   # 먼저: README가 파일 목록을 적으므로
+            same = readme_ok(pf, n, a, write=True) & same
+            print(("그대로 " if same else "갱신 ") + n)
     else:
         print(__doc__); return 2
     return 0

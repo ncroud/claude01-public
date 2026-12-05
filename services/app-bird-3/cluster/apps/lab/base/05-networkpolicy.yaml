@@ -1,0 +1,17 @@
+# 자동 생성(ops/config.py gen). 손으로 고치지 않는다: 앱 lab에 들어오는 연결은 아래만 허용, 나머지 차단.
+# 바꾸려면 cluster/apps/<앱>/app.yaml allowFrom(다른 앱 이름 목록) 또는 settings.yaml network.albSubnetCidr*.
+# 적용: settings.yaml cluster.networkPolicy가 true일 때 vpc-cni가 지킨다(false면 객체만 있고 효과 없음).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-ingress
+  namespace: app-bird-3
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:   # 같은 앱(네임스페이스) 안
+        - podSelector: {}
+    - from:   # 공유 ALB(target-type ip, ALB 전용 서브넷)
+        - ipBlock: { cidr: 10.0.250.0/27 }
+        - ipBlock: { cidr: 10.0.250.32/27 }
