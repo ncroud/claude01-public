@@ -258,7 +258,8 @@
       ],
       "NotResource": [
         "arn:aws:cloudformation:*:*:stack/lab-*/*",
-        "arn:aws:cloudformation:*:*:stackset/lab-*:*"
+        "arn:aws:cloudformation:*:*:stackset/lab-*:*",
+        "arn:aws:cloudformation:*:*:stack/app-bird-3-*/*"
       ]
     }
   ]

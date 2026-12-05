@@ -12,8 +12,8 @@ tags:                            # 모든 스택에 붙는 태그(앱 스택에�
 
 network:
   vpcCidr: 10.0.0.0/16
-  subnetCidrC: null              # null: base 스택이 있으면 그 값 유지, 없으면 손으로 만든 서브넷(app-bird-3-public-…c)을 읽어 씀. 확인되면 적어 둔다
-  subnetCidrD: null
+  subnetCidrC: 10.0.0.0/20       # 노드·파드 서브넷 2c(2026-12-05 Q07: base를 새로 만들며 정함)
+  subnetCidrD: 10.0.16.0/20       # 2d
   albSubnetCidrC: 10.0.250.0/27  # ALB 전용 서브넷(2c·2d). 노드·파드 서브넷과 나눠야 NetworkPolicy가 "ALB에서 온 것"만 골라 허용할 수 있다
   albSubnetCidrD: 10.0.250.32/27 # 기존 서브넷과 겹치면 base 배포가 실패한다(안전). 그때 다른 값으로
 
