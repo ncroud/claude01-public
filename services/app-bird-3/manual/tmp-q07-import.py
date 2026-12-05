@@ -5,13 +5,18 @@
   python3 tmp-q07-import.py app  <앱> [--apply]
 가져오기를 지원하지 않는 ACM 인증서·Route 53 레코드는 여기서 빼고, 다음 up.sh 단계가 새로 만든다.
 비밀 값(OriginVerify)은 SSM에서 읽어 넘기기만 하고 출력하지 않는다."""
-import json, pathlib, subprocess, sys, time
+import builtins, json, pathlib, re, subprocess, sys, time
 import boto3, yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 SVC = HERE.parent
 sys.path.insert(0, str(SVC / "ops"))
 import config  # noqa: E402  (settings.yaml + app.yaml)
+
+_print = builtins.print
+def print(*a, **k):   # 화면 출력에서 계정 ID(12자리)를 <ACCOUNT_ID>로 가린다(채팅에 붙여도 안전)
+    _print(*(re.sub(r"(?<![0-9])[0-9]{12}(?![0-9])", "<ACCOUNT_ID>", str(x)) for x in a), **k)
+
 
 KEEP = {  # 스택 종류 → 가져올 논리 ID
     "data": ["Table", "Repository"],
