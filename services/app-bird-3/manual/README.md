@@ -39,6 +39,15 @@ ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp-apply.sh 
 | `tmp-add-api-behaviors.sh` | CloudFront `/api/*` 동작 추가(손 시절, 이제 `aws/cfn/app.yaml`에 포함) |
 | `ecr-lifecycle-policy.json` | ECR 최근 30개 유지(lab-Q12, 이제 `app-data.yaml`에 포함) |
 
+### ECR 손으로 만들기
+콘솔: ECR → 저장소 생성 → 이름 `app-bird-3/<앱>`, 태그 변경 불가(Immutable), 태그 `Service=app-bird-3`·`Env=lab`·`App=<앱>` → 아래 수명 주기 적용.
+
+### ECR 손으로 지우기 (앱을 없앨 때만, 되돌릴 수 없음)
+자동(`down.sh`)은 ECR을 **지우지 않는다**(Retain, 이미지 보존). 앱 자체를 없앨 때만:
+1. 쓰는 곳이 없는지 확인: `cluster/apps/<앱>/` 폴더가 없어야 한다(`remove-app.sh`).
+2. 이미지 수 확인: `aws ecr describe-images --repository-name app-bird-3/<앱> --query 'length(imageDetails)'`
+3. 콘솔: ECR → 저장소 선택 → 삭제(이미지 포함). 스택으로 만들었으면 `app-bird-3-app-<앱>-data` 스택을 지워도 Retain이라 남으므로 이 단계가 필요하다.
+
 ### ECR 수명 주기 손으로 적용
 콘솔: ECR → 저장소 → 수명 주기 정책 → 규칙: 이미지 상태 모두, 이미지 수 > 30, 만료. 또는:
 ```bash
