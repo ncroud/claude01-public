@@ -1,0 +1,61 @@
+# 차트 kube-prometheus-stack 94.5.0 값(사용자 2026-12-06, infra 6장).
+# 저장: Prometheus는 emptyDir(노드 루트 디스크). PVC(EBS)를 쓰지 않는 이유: 관리 노드가 스팟 1대라 다른 가용 영역에 다시 뜨면
+#   EBS를 못 붙여 Pending, 끌 때 남는 볼륨 비용, 어차피 끄면 지움. 노드가 바뀌면 그때까지 메트릭은 잃는다(알고 씀).
+# 자리: node-exporter(노드마다, DaemonSet)를 뺀 전부 관리 노드(app-bird-3/pool=platform, infra 10-11장).
+# 화면: port-forward(lab-D017과 같음). 관리자 비밀번호는 Secret monitoring/grafana-admin — install.sh가 없을 때만 무작위로 만든다
+#   (차트가 만들게 두면 ArgoCD가 그릴 때마다 새 비밀번호 → 파드가 계속 재시작).
+fullnameOverride: kps            # 이름을 짧게(kps-prometheus, kps-grafana …)
+
+alertmanager:
+  enabled: false                 # 처음엔 화면부터(infra 6장)
+
+# EKS가 관리하는 컨트롤 플레인 부품은 긁을 수 없다. kube-proxy는 127.0.0.1에만 열려 있어 뺀다.
+kubeEtcd: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy: { enabled: false }
+
+prometheusOperator:
+  nodeSelector: { app-bird-3/pool: platform }
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  admissionWebhooks:
+    patch:
+      nodeSelector: { app-bird-3/pool: platform }
+
+prometheus:
+  prometheusSpec:
+    nodeSelector: { app-bird-3/pool: platform }
+    retention: 2d                # 켜 있는 동안만 보면 충분
+    retentionSize: 4GB           # 노드 루트 디스크(기본 20GB)를 넘치지 않게
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1Gi }
+    # 차트 밖에서 만든 ServiceMonitor·PodMonitor·규칙도 모두 읽는다(나중에 앱·Loki 등 추가할 때 라벨 맞출 필요 없게)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+kube-state-metrics:
+  nodeSelector: { app-bird-3/pool: platform }
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:        # 노드마다(DaemonSet) — nodeSelector 없음
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+grafana:
+  nodeSelector: { app-bird-3/pool: platform }
+  admin:
+    existingSecret: grafana-admin   # install.sh가 만듦(깃·SSM에 값 없음)
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: false               # 대시보드·데이터 소스는 깃(차트 기본 대시보드 + 나중에 우리 것), 다시 떠도 같음
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }

@@ -58,6 +58,12 @@ cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
   aws ssm get-parameter --name /app-bird-3/argocd/deploy-key --with-decryption --query Parameter.Value --output text > ~/k && chmod 600 ~/k && ssh-keygen -y -f ~/k; rm -f ~/k
   ```
   나온 한 줄(`ssh-ed25519 ...`) → GitHub `claude01` → Settings → Deploy keys → Add deploy key, 제목 `argocd-app-bird-3`, **Allow write access 체크 안 함**. 새 키로 바꾸려면 4-5 B.
+- 화면 보기(사용자 PC, 크롬 — 사파리는 localhost 로그인 쿠키 문제, troubleshooting 16): 먼저 `aws eks update-kubeconfig --name app-bird-3 --region ap-northeast-2`
+  | 화면 | 연결(창을 켜 둠) | 주소 | 비밀번호 |
+  |---|---|---|---|
+  | ArgoCD | `kubectl -n argocd port-forward svc/argocd-server 8080:80` | http://localhost:8080 | `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
+  | Grafana | `kubectl -n monitoring port-forward svc/kps-grafana 3000:80` | http://localhost:3000 | `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
+  관리 노드가 바뀌면 연결이 끊긴다 → 파드가 다시 Running이면 연결 명령을 다시.
 - 오류: `troubleshooting.md`(예: 15번 LBC 웹훅 인증서는 `install.sh`가 자동으로 맞춤).
 
 ## 2. 끄기 (자동 + 손 하나)

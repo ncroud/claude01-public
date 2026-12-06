@@ -241,10 +241,20 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 **7단계 구성 방향(사용자 2026-12-06 대화, 확정은 7단계에서)**
 | 종류 | 도구 | 저장 | 클러스터를 끄면 |
 |---|---|---|---|
-| 메트릭 | Prometheus(kube-prometheus-stack: operator·node-exporter·kube-state-metrics·Alertmanager 포함) | 파드 디스크(EBS PVC, 7일) | 사라짐(켜 있는 동안만 본다). 길게 남기려면 나중에 S3(Thanos·Mimir) 또는 관리형 Prometheus로 보내기 |
+| 메트릭 | Prometheus(kube-prometheus-stack: operator·node-exporter·kube-state-metrics, Alertmanager 끔) | 노드 디스크(emptyDir, 2일·4GB) → 나중에 Thanos로 S3 | 사라짐(켜 있는 동안만 본다). 길게 남기려면 나중에 S3(Thanos·Mimir) 또는 관리형 Prometheus로 보내기 |
 | 로그 | Alloy(노드마다) → Loki(가장 작은 형태) | S3 | 남음 |
 | 트레이스 | (나중) 앱 OpenTelemetry → Tempo | S3 | 남음. 앱 코드 작업이라 앱 지표(lab-Q24)와 같이 |
 | 화면 | Grafana(+ CloudWatch 데이터 소스) | 대시보드는 저장소 파일 | 다시 켜도 같음 |
+**진행(사용자 2026-12-06)** — 메트릭 S3 보관 방법을 비교(차트를 받아 확인)하고 **4번 안(단계적)부터** 하기로 함.
+| 안 | 내용 | 판단 |
+|---|---|---|
+| Alloy + Mimir | mimir-distributed 6.2.3(Mimir 3.2.7)은 단일 모드가 없고 부품 10가지 이상 + Kafka → 관리 노드(4GB)에 너무 무거움 | 제외(단일 파드 직접 매니페스트는 공식 밖) |
+| Prometheus + Thanos | sidecar가 2시간 블록을 S3에 올림, 옛 데이터는 Thanos store·query. kube-prometheus-stack이 sidecar 지원 | **메트릭 S3 보관은 이 안으로 나중에** |
+| 관리형 Prometheus(AMP) | 샘플 수 요금 → 기본 지표를 다 모으면 클러스터 비용과 비슷하거나 더 | 제외 |
+| **단계적(채택)** | ① 지금: kube-prometheus-stack(Prometheus emptyDir 2일·4GB, Grafana, 알림 끔) ② 다음: Alloy → Loki(SingleBinary) → S3 ③ 나중: Thanos로 메트릭 S3 | 화면을 가장 빨리 봄 |
+- ①은 `cluster/platform/kube-prometheus-stack/`(차트 94.5.0). PVC(EBS)를 쓰지 않는 이유: 관리 노드가 스팟 1대라 다른 가용 영역에 다시 뜨면 EBS를 못 붙여 Pending, 끌 때 남는 볼륨 비용, 어차피 끄면 지움. 노드가 바뀌면 그때까지 메트릭은 잃는다.
+- Grafana 관리자 비밀번호: Secret `monitoring/grafana-admin`을 `install.sh`가 없을 때만 무작위로 만든다(깃·SSM에 값 없음, ArgoCD 초기 비밀번호와 같은 성격). 차트가 만들게 두면 ArgoCD가 그릴 때마다 새 값 → 파드 계속 재시작.
+- Alloy는 메트릭·로그·트레이스를 모두 모을 수 있다(트레이스는 앱이 OTLP로 보내야 함, Beyla(eBPF)는 앱 수정 없이 HTTP 지표 — lab-Q24 후보). 노드마다 둘 때 클러스터에 하나뿐인 대상은 클러스터링으로 나눠 긁는다.
 - 직접 운영(관리형 Grafana는 사용자당 월 9달러라 제외). 알림(Alertmanager)은 처음엔 끄고 화면부터.
 - 자리: 관리 노드(`pool=platform`)에 올린다(10-11장). 메모리 약 1.1~1.5GB 추가.
 - 순서: ① 노드 자리(완료: 관리 노드) ② Prometheus·Grafana(port-forward로 보기) ③ Loki·Alloy(S3) ④ CloudWatch 연결 ⑤ 관리 화면 주소(lab-Q28) ⑥ 앱 지표(lab-Q24)·알림·트레이스.

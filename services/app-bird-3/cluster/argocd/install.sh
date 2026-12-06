@@ -36,6 +36,14 @@ kubectl -n argocd create secret generic repo-claude01 \
   | kubectl apply -f -
 unset key
 
+echo "▶ Grafana 관리자 비밀번호(없을 때만 무작위로 만듦, 깃·SSM에 값 없음)"
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+if kubectl -n monitoring get secret grafana-admin >/dev/null 2>&1; then echo "  이미 있음"
+else
+  kubectl -n monitoring create secret generic grafana-admin \
+    --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -hex 16)"
+fi
+
 echo "▶ 프로젝트와 ApplicationSet(레지스트리 주소는 지금 계정에서 계산)"
 reg="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
 kubectl apply -f "$here/projects.yaml"
@@ -93,3 +101,5 @@ done
 echo "상태(CloudShell): kubectl -n argocd get applicationsets,applications"
 echo "화면(사용자 PC, lab-D017): kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080"
 echo "  로그인 admin / 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
+echo "Grafana(사용자 PC): kubectl -n monitoring port-forward svc/kps-grafana 3000:80 → http://localhost:3000"
+echo "  로그인 admin / 비밀번호: kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d"

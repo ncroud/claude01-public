@@ -1,0 +1,8 @@
+# 플랫폼 부품: kube-prometheus-stack (7단계 관측 1차, ApplicationSet platform이 읽음)
+# Prometheus(메트릭, 노드 디스크 emptyDir) + Grafana + kube-state-metrics + node-exporter + operator. 알림(Alertmanager)은 끔.
+# 사용자 2026-12-06: 4번 안부터 — 메트릭은 켜 있는 동안만(끄면 사라짐), S3 보관은 나중에 Thanos(infra 6장).
+name: kube-prometheus-stack
+namespace: monitoring
+chart: kube-prometheus-stack
+repoURL: https://prometheus-community.github.io/helm-charts
+version: 94.5.0         # 2026-12-04 최신(operator v0.95.2). grafana 14.7.1·kube-state-metrics 9.1.1·node-exporter 6.0.0 포함
