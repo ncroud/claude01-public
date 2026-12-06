@@ -101,5 +101,5 @@ done
 echo "상태(CloudShell): kubectl -n argocd get applicationsets,applications"
 echo "화면(사용자 PC, lab-D017): kubectl -n argocd port-forward svc/argocd-server 8080:80 → http://localhost:8080"
 echo "  로그인 admin / 비밀번호: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
-echo "Grafana(사용자 PC): kubectl -n monitoring port-forward svc/kps-grafana 3000:80 → http://localhost:3000"
+echo "Grafana(사용자 PC): kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80 → http://localhost:3000"
 echo "  로그인 admin / 비밀번호: kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d"
