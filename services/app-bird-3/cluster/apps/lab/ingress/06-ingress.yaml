@@ -15,7 +15,9 @@ metadata:
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
     alb.ingress.kubernetes.io/healthcheck-path: /api/health
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=70
-    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=70
+    # 처리 중인 요청이 가장 적은 파드로 보낸다(2026-12-06 부하 시험). 파드는 동기 계산을 1개만 받고(POD_MAX_SYNC=1) 넘으면 바로 503 busy.
+    # 기본(돌아가며)이면 다른 파드가 비어 있어도 바쁜 파드로 보내 503이 났다(infra 10-13장)
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=70,load_balancing.algorithm.type=least_outstanding_requests
     alb.ingress.kubernetes.io/tags: Service=app-bird-3,App=lab,Env=lab
     external-dns.alpha.kubernetes.io/hostname: origin-lab.nc2030.com
 spec:

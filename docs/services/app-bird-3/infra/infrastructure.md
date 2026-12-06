@@ -540,3 +540,18 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
   - 애드온 스키마(v1.14.7-eksbuild.42)는 `topologySpreadConstraints`를 배열로만 검사(안쪽 필드는 그대로 통과), 쿠버네티스 1.37은 세 필드 모두 정식 지원. 애드온 기본 affinity(linux·amd64/arm64, 되도록 다른 노드)는 그대로 남는다.
 - 확인할 것(다음에 켤 때): CoreDNS가 노드마다 1개, 관리 노드 끄기 → 1개 Pending → 새 노드에 다시 뜸.
 - CoreDNS 자원은 작다(요청 메모리 70Mi·CPU 0.1, 실제 20~40Mi). EKS 애드온은 DaemonSet(노드마다 하나)을 지원하지 않는다. 노드가 많아지면(Karpenter) 애드온 autoScaling·NodeLocal DNSCache를 그때 검토.
+
+### 10-13. 관측 1차 설치 확인과 부하 시험 (2026-12-06)
+**설치 확인**: `up.sh` 한 번으로 kube-prometheus-stack까지 Synced/Healthy. node-exporter는 노드마다, 나머지는 관리 노드. CoreDNS 새 설정(DoNotSchedule·minDomains 2·matchLabelKeys)으로 노드마다 1개. Mac port-forward로 Grafana·ArgoCD 화면 확인.
+
+**부하 시험**(CloudShell, `/api/prime/count?a=1&b=약 8~10조&v=1`, b를 조금씩 바꿔 캐시 회피. 앱 제한: IP당 분당 30회, 동기 계산 예상 50초까지)
+| 항목 | 결과 |
+|---|---|
+| 1회 계산 | 약 7.3~8.2초(앱 추정 19초보다 빠름) |
+| CPU | 계산 중 파드당 약 1코어(한 스레드). Grafana 표는 5분 평균이라 0.25로 보임(75초 시험 ÷ 5분). 상한 2코어라 막힘 없음 |
+| 메모리 | 평소 3.7MiB → 계산 후 52MiB. Lucy 방식이라 √b에 비례(√10조 × 16바이트 ≈ 50MB). 최대 b 100조(작업) ≈ 160MB → 상한 330Mi는 2배 여유 |
+| 동시 2개 | 일부 **503 busy**(0.1초 안에) |
+
+- 503 원인: 앱 규칙(`app-bird-2/pod/src/main.rs`) — 동기 계산은 파드마다 `POD_MAX_SYNC`(=1)개, 넘으면 줄 세우지 않고 바로 503. ALB 기본 분배(돌아가며)는 파드가 바쁜지 보지 않아, 다른 파드가 비어 있어도 바쁜 파드로 보냈다(200 바로 다음 요청이 503). `x-cache: Error from cloudfront`는 원본이 준 오류라는 뜻.
+- 조치(사용자): Ingress `target-group-attributes`에 `load_balancing.algorithm.type=least_outstanding_requests`(처리 중 요청이 가장 적은 파드로). 파드가 모두 바쁠 때만 503(의도한 동작).
+- 보류(제안만): CPU requests 500m → 1(계산 중 실제 사용), 메모리 requests 330Mi → 200Mi. 클라이언트 503 재시도. 새 앱 템플릿(`add-app.sh`)에 같은 분배 방식.
