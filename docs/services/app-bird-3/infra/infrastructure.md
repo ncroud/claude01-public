@@ -553,5 +553,15 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 동시 2개 | 일부 **503 busy**(0.1초 안에) |
 
 - 503 원인: 앱 규칙(`app-bird-2/pod/src/main.rs`) — 동기 계산은 파드마다 `POD_MAX_SYNC`(=1)개, 넘으면 줄 세우지 않고 바로 503. ALB 기본 분배(돌아가며)는 파드가 바쁜지 보지 않아, 다른 파드가 비어 있어도 바쁜 파드로 보냈다(200 바로 다음 요청이 503). `x-cache: Error from cloudfront`는 원본이 준 오류라는 뜻.
-- 조치(사용자): Ingress `target-group-attributes`에 `load_balancing.algorithm.type=least_outstanding_requests`(처리 중 요청이 가장 적은 파드로). 파드가 모두 바쁠 때만 503(의도한 동작).
-- 보류(제안만): CPU requests 500m → 1(계산 중 실제 사용), 메모리 requests 330Mi → 200Mi. 클라이언트 503 재시도. 새 앱 템플릿(`add-app.sh`)에 같은 분배 방식.
+- 조치 1(사용자): Ingress `target-group-attributes`에 `load_balancing.algorithm.type=least_outstanding_requests`(처리 중 요청이 가장 적은 파드로). ALB 대상 그룹까지 반영 확인.
+- **결과: 효과 없음** — 재시험(동시 2개 × 6회)에서도 12번 중 4번 503, 첫 요청(두 파드 모두 비어 있을 때)부터 503.
+- 이유(확인 + 추론): ALB는 자원으로는 1개지만 **노드가 가용 영역마다 1대**(2c 10.0.250.24, 2d 10.0.250.44, 공인 IP 2개 — `aws ec2 describe-network-interfaces --filters "Name=description,Values=ELB app/k8s-appbird3*"`로 확인, CloudShell엔 dig·nslookup 없음 → `python3 socket.getaddrinfo`). CloudFront가 두 노드로 나눠 보내고, "처리 중 요청 수"는 **노드마다 따로** 세서(추론, 증명하려면 ALB 액세스 로그) 동시에 온 두 요청이 같은 파드로 갈 수 있다. → 분배 방식만으로는 "빈 파드가 있는데 503"을 못 막는다. 요청이 많을 때 평균적으로 고르게 하는 효과는 있어 설정은 유지.
+- 남은 선택지(lab-Q37, 미결정):
+  | 안 | 내용 | 고려 |
+  |---|---|---|
+  | 앱이 잠깐 기다리기 | 자리가 없으면 몇 초(예: 2초) 기다렸다가 그래도 없으면 503 | 효과 가장 확실, app-bird-2 코드 수정(원래 설계는 "줄 세우지 않음") |
+  | 클라이언트 재시도 | 화면이 503 busy면 짧게 쉬고 한두 번 다시 | 화면 코드, 서버 부하 그대로 |
+  | `POD_MAX_SYNC` 2 | 파드 하나가 동기 계산 2개 동시 | 아래 |
+  | 그대로 | 동시 요청 > 파드 수면 503은 원래 의도 | "빈 파드 있는데 503"은 남음 |
+- `POD_MAX_SYNC` 2의 대가: ① CPU — 계산 1건 = 1코어, 파드 상한 2코어라 파드 안에선 들어가지만 앱 노드(c7g.large)가 2코어라 파드 2개 × 2 = 4개가 동시에 돌면 1건 8초 → 약 16초. 앱의 "예상 50초 넘으면 거절"은 1개 기준 추정이라 몰릴 때 실제가 더 길 수 있음 ② **메모리** — 동기 최대 약 110MB × 2 + 작업(`POD_MAX_JOBS=1`) 최대 약 160MB = 약 380MB > 상한 330Mi → OOMKilled 위험, 올리면 상한 약 512Mi도 같이(노드 4GiB에 파드 2개 들어감). lab 규모면 "2 + 상한 512Mi"가 가장 간단.
+- 보류(제안만): CPU requests 500m → 1(계산 중 실제 사용), 메모리 requests 330Mi → 200Mi, 새 앱 템플릿(`add-app.sh`)에 같은 분배 방식.
