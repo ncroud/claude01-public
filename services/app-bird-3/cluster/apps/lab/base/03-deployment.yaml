@@ -20,6 +20,8 @@ spec:
   template:
     metadata:
       labels: { app: api }
+      annotations:
+        lab/note: "2026-12-06 ArgoCD 자동 반영 실습"   # 값을 바꾸면 파드가 하나씩 새로 바뀜(동작 영향 없음)
     spec:
       serviceAccountName: api
       automountServiceAccountToken: false
