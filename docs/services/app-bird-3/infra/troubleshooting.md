@@ -22,6 +22,7 @@
 | 14 | (예상) NetworkPolicy를 켠 뒤 파드가 Ready가 안 됨 / ALB 대상 unhealthy | 켜기 |
 | 15 | Ingress `ADDRESS`가 비어 있고 LBC 로그에 `certificate signed by unknown authority` | 켜기(argocd) |
 | 16 | ArgoCD 화면에서 로그인하면 아무 반응 없이 로그인 화면으로 돌아옴 | 화면(port-forward) |
+| 17 | argocd 단계 helm 설치가 `User ".../user/lab" cannot get resource ... is forbidden` | 켜기(argocd) |
 
 ---
 
@@ -125,3 +126,10 @@
 - **원인**: Safari는 `http://localhost`에서 ArgoCD 로그인 쿠키(Secure 표시)를 버린다. Chrome·Firefox는 localhost를 보안 연결로 취급해 받아 준다.
 - **해결**: Chrome 또는 Firefox로 연다. 그래도 안 되면 시크릿 창(예전 `localhost:8080` 쿠키), 쿠키 차단 확장 끄기.
 - 비밀번호를 Mac 터미널에서 볼 때 끝에 붙는 `%`를 같이 복사하지 않는다(명령 끝에 `; echo`).
+
+## 17. argocd 단계에서 `user/lab ... is forbidden`
+- **증상(2026-12-06 실측)**: 클러스터를 막 만든 직후(노드 81초) `helm upgrade --install argocd`가 `User ".../user/lab" cannot get resource "networkpolicies" ... is forbidden`으로 멈춤. 같은 설정으로 12-05 두 번은 문제없었다.
+- **원인(추정)**: 사용자 `lab`의 클러스터 관리자 권한(cluster 스택 `OperatorAccess`, AmazonEKSClusterAdminPolicy)이 만들어진 직후 아직 반영되지 않았다.
+- **자동 처리**: `install.sh`가 설치 전에 `kubectl auth can-i '*' '*' --all-namespaces`가 `yes`가 될 때까지 최대 3분 기다린다. 3분이 지나도 `no`면 권한 문제로 보고 멈춘다.
+- **손으로**: 1~2분 뒤 `up.sh --from argocd`. 계속이면 `aws sts get-caller-identity`(지금 사용자), `aws eks list-access-entries --cluster-name app-bird-3`.
+

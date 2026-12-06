@@ -13,6 +13,14 @@ export AWS_REGION=ap-northeast-2
 for c in kubectl helm aws; do command -v $c >/dev/null || { echo "중단: $c 없음(CloudShell에 helm이 없으면: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash)" >&2; exit 1; }; done
 ctx=$(kubectl config current-context); case "$ctx" in *app-bird-3*) ;; *) echo "중단: 현재 클러스터가 app-bird-3이 아님($ctx)" >&2; exit 1;; esac
 
+# 클러스터를 막 만든 직후에는 접근 항목(관리자 권한)이 아직 퍼지지 않아 forbidden이 날 수 있다(troubleshooting 17, 2026-12-06).
+echo "▶ 클러스터 관리자 권한 확인(최대 3분)"
+for i in $(seq 1 18); do
+  [[ $(kubectl auth can-i '*' '*' --all-namespaces 2>/dev/null) == yes ]] && { echo "  ✅ 관리자 권한"; break; }
+  ((i == 18)) && { echo "중단: 3분이 지나도 관리자 권한 없음 → cluster 스택의 접근 항목(OperatorAccess)·지금 AWS 사용자 확인(aws sts get-caller-identity)" >&2; exit 1; }
+  echo "  권한 반영 기다림($((i * 10))초)"; sleep 10
+done
+
 echo "▶ ArgoCD $CHART_VERSION 설치(이미 있으면 갱신)"
 helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || true
 helm repo update argo >/dev/null
