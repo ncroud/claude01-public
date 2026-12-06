@@ -1,5 +1,8 @@
 # 앱 파드(docs/services/app-bird-3/infra/infrastructure.md 4장).
-# 크기: 동기 1 + 비동기 1(계산 동시 2), 대기 3 → CPU 요청 1.5 / 상한 2, 메모리 330Mi(측정 최대 약 250~316MB). c7g.large 노드 하나에 파드 하나.
+# 크기(사용자 2026-12-06 확정, lab-Q37 · infra 10-13장): 동기 3 + 비동기 1, 대기 1 → CPU 요청 700m / 상한 2, 메모리 550Mi(요청 = 상한).
+#   CPU 700m: c7g.large(남는 약 1.68코어)에 파드 2개만 → 3번째는 Pending(나중에 Karpenter 연결 고리).
+#   최악: 파드 2 × (동기 3 + 비동기 1) = 8개가 2코어 → 4배 느림. 동기 기준 35초(settings api.timeoutSec) → 약 56초 < CloudFront 60초.
+#   메모리 최악: 동기 81MB × 3 + 비동기 160MB + 대기 10MB ≈ 415MB < 550Mi. 넘치는 요청은 즉시 503(그 이상은 SQS·Karpenter로).
 # 종료: SIGTERM을 받으면 새 요청을 503으로 막고 진행 중 계산을 최대 POD_DRAIN_SECONDS(기본 320초) 기다린다.
 #   그래서 terminationGracePeriodSeconds는 330. preStop 10초는 ALB가 대상에서 빼는 시간.
 # 헬스: /api/health는 종료 중 503 → readiness만 쓴다. liveness는 포트만 본다(종료 중에 재시작당하지 않게).
@@ -42,13 +45,13 @@ spec:
           env:
             - { name: SETTINGS_PATH, value: /config/settings.json }
             - { name: AWS_REGION, value: ap-northeast-2 }
-            - { name: POD_MAX_SYNC, value: "1" }
+            - { name: POD_MAX_SYNC, value: "3" }
             - { name: POD_MAX_JOBS, value: "1" }
-            - { name: POD_MAX_QUEUE, value: "3" }
+            - { name: POD_MAX_QUEUE, value: "1" }
             - { name: RUST_LOG, value: info }
           resources:
-            requests: { cpu: 500m, memory: 330Mi }
-            limits: { cpu: "2", memory: 330Mi }
+            requests: { cpu: 700m, memory: 550Mi }
+            limits: { cpu: "2", memory: 550Mi }
           readinessProbe:
             httpGet: { path: /api/health, port: http }
             periodSeconds: 5

@@ -11,3 +11,6 @@ service.tableName: app-bird-3-data
 guard.stopStage: "off"
 # 검색 결과·공유 미리보기에 쓰는 사이트 이름(화면 위 로고 글자와 아래 저작권 줄은 app-bird-2 코드에 고정된 글자라 그대로)
 seo.siteName: lab.nc2030.com 수학 도구(실습)
+# 바로 계산(동기) 기준: 예상 35초 이하만 바로, 넘으면 작업(비동기)으로(사용자 2026-12-06, lab-Q37).
+#   노드당 파드 2 × (SYNC 3 + 작업 1) = 8개가 2코어를 나눠 최악 4배 느려져도 실제 약 14초 × 4 = 56초 < CloudFront 60초
+api.timeoutSec: 35
