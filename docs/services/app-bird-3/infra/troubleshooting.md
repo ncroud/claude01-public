@@ -21,6 +21,7 @@
 | 13 | ALB 직접 접속이 응답 없이 끝남(종료 코드 28) | 5 (정상) |
 | 14 | (예상) NetworkPolicy를 켠 뒤 파드가 Ready가 안 됨 / ALB 대상 unhealthy | 켜기 |
 | 15 | Ingress `ADDRESS`가 비어 있고 LBC 로그에 `certificate signed by unknown authority` | 켜기(argocd) |
+| 16 | ArgoCD 화면에서 로그인하면 아무 반응 없이 로그인 화면으로 돌아옴 | 화면(port-forward) |
 
 ---
 
@@ -118,3 +119,9 @@
   ```
   1~3분 뒤 `kubectl get ingress -A`에 ADDRESS가 나온다.
 - 시작 직후 잠깐 나오는 `no endpoints available for service "aws-load-balancer-webhook-service"`는 컨트롤러가 뜨기 전이라 정상.
+
+## 16. ArgoCD 로그인 후 아무 반응 없이 로그인 화면으로 돌아옴
+- **증상(2026-12-06 실측)**: PC port-forward(`http://localhost:8080`)로 화면은 열리고 비밀번호도 맞는데 로그인 화면으로 돌아온다. 서버 로그에 `Invalid username or password`는 없고 `no session information`만.
+- **원인**: Safari는 `http://localhost`에서 ArgoCD 로그인 쿠키(Secure 표시)를 버린다. Chrome·Firefox는 localhost를 보안 연결로 취급해 받아 준다.
+- **해결**: Chrome 또는 Firefox로 연다. 그래도 안 되면 시크릿 창(예전 `localhost:8080` 쿠키), 쿠키 차단 확장 끄기.
+- 비밀번호를 Mac 터미널에서 볼 때 끝에 붙는 `%`를 같이 복사하지 않는다(명령 끝에 `; echo`).

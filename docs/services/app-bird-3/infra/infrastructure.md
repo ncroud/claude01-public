@@ -228,6 +228,17 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 - 로그는 S3에 쌓고 Athena로 조회한다. RDS·DynamoDB에 로그를 쌓지 않는다(lab-D007).
 - 비용: CloudFront 추가 지표는 배포당 월 약 $0.6, 실시간 로그는 쓰지 않는다.
 
+**7단계 구성 방향(사용자 2026-12-06 대화, 확정은 7단계에서)**
+| 종류 | 도구 | 저장 | 클러스터를 끄면 |
+|---|---|---|---|
+| 메트릭 | Prometheus(kube-prometheus-stack: operator·node-exporter·kube-state-metrics·Alertmanager 포함) | 파드 디스크(EBS PVC, 7일) | 사라짐(켜 있는 동안만 본다). 길게 남기려면 나중에 S3(Thanos·Mimir) 또는 관리형 Prometheus로 보내기 |
+| 로그 | Alloy(노드마다) → Loki(가장 작은 형태) | S3 | 남음 |
+| 트레이스 | (나중) 앱 OpenTelemetry → Tempo | S3 | 남음. 앱 코드 작업이라 앱 지표(lab-Q24)와 같이 |
+| 화면 | Grafana(+ CloudWatch 데이터 소스) | 대시보드는 저장소 파일 | 다시 켜도 같음 |
+- 직접 운영(관리형 Grafana는 사용자당 월 9달러라 제외). 알림(Alertmanager)은 처음엔 끄고 화면부터.
+- 자리: 관리 노드(`pool=platform`)에 올린다(10-11장). 메모리 약 1.1~1.5GB 추가.
+- 순서: ① 노드 자리(완료: 관리 노드) ② Prometheus·Grafana(port-forward로 보기) ③ Loki·Alloy(S3) ④ CloudWatch 연결 ⑤ 관리 화면 주소(lab-Q28) ⑥ 앱 지표(lab-Q24)·알림·트레이스.
+
 ## 7. 비용
 **켜져 있을 때 (시간당)**
 | 항목 | 금액 |
@@ -450,3 +461,23 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 - 실제 스팟 회수는 2분 전 알림이 있어 노드그룹이 미리 새 노드를 띄울 수 있다. 실험 4는 예고 없는 가장 나쁜 경우.
 - 다음 판단(lab-Q32): 노드 2대 + 파드를 노드마다 나눠 배치(스팟 1대 더, 시간당 약 0.03달러)하면 노드 고장 때도 거의 안 끊긴다. lab은 지금 1대로 두고 8단계(Karpenter)에서 정한다.
 
+### 10-11. 노드와 파드 배치 (사용자 2026-12-06)
+**노드**(이름표는 노드그룹이 붙인다, `aws/cfn/cluster.yaml`)
+| | 관리 노드 | 앱 노드 |
+|---|---|---|
+| 노드그룹·이름표 | `app-bird-3-platform`, `app-bird-3/pool=platform` | `app-bird-3-system`, `app-bird-3/pool=app` |
+| 종류·개수 | t4g/m7g/m6g.medium 스팟 1대(`settings.yaml` `cluster.platformNodes`) | c7g/m7g/c6g.large 스팟 1~3대(`cluster.nodeTypes`·`nodeDesired`), 나중에 Karpenter |
+| 성격 | CPU 적게·메모리 많이, 항상 떠 있음 | CPU 많이(계산), 부하 따라 늘어남 |
+
+**파드**(파드가 nodeSelector로 이름표를 고른다. 지정하지 않으면 어느 노드로든 간다)
+| 묶음 | 파드 | 배치 방법 | 설정 파일 |
+|---|---|---|---|
+| 모든 노드에 하나씩 | kube-proxy, vpc-cni, pod-identity-agent, (7단계) Alloy·node-exporter | DaemonSet | EKS 애드온 / 각 차트 |
+| 노드마다 나눠서 | CoreDNS 2개 | topologySpread(ScheduleAnyway), 두 노드그룹 뒤에 생성 | `cluster.yaml` CoreDns |
+| 관리 노드 | ArgoCD, LBC, external-dns, (7단계) Prometheus·Grafana·kube-state-metrics·Loki | `nodeSelector: app-bird-3/pool: platform` | `cluster/argocd/values.yaml`, `cluster/platform/<부품>/values.yaml` |
+| 앱 노드 | 앱 파드(lab api 2개) | `nodeSelector: app-bird-3/pool: app` | `cluster/apps/<앱>/base/03-deployment.yaml`, `add-app.sh` 템플릿 |
+- 관리 노드 메모리(약): ArgoCD 600MB, LBC 130MB, external-dns 50MB, Prometheus 500~800MB, Loki 300MB, Grafana 150MB, 그 밖 100MB → 약 1.8~2.1GB / 쓸 수 있는 약 3.3GB.
+- **노드가 사라지면**: 관리 노드 → ArgoCD·LBC·external-dns·관측이 몇 분 멈추지만 **서비스는 정상**(ALB·레코드는 AWS에 남고, 요청은 ALB→앱 파드로 바로 감. LBC가 없는 동안 앱 파드가 바뀌면 ALB 대상 목록이 늦게 고쳐짐 → 그동안 배포하지 않기). 앱 노드 → 서비스 약 3분 끊김(10-10장 실험 4).
+- **CoreDNS는 노드마다 필요 없다**: 파드는 공용 주소(`kube-dns` 서비스)로 묻고 어느 노드의 CoreDNS로든 연결된다. 2개를 다른 노드에 두는 것이 핵심(관리 노드가 사라져도 앱이 DynamoDB 등 이름을 찾음). 노드가 많아지면 애드온 autoScaling, 요청이 아주 많으면 NodeLocal DNSCache(노드마다 캐시) — lab은 불필요.
+- **nodeSelector의 한계**: 파드 쪽 규칙이라 지정을 빠뜨린 파드는 아무 노드로 간다. 노드 쪽에서 막으려면 taint(+ 허용할 파드에 toleration) — Karpenter(8단계)에서 같이 정한다. 그 전에는 "모든 Deployment에 `app-bird-3/pool`" CI 검사를 고려.
+- 바꾸는 곳: 노드 종류·개수 `settings.yaml` → `up.sh --only cluster` / 파드 배치·수·자원 각 values·Deployment → main 병합(ArgoCD) / CoreDNS 배치 `cluster.yaml` → `up.sh --only cluster`.

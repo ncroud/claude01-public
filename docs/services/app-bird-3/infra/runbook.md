@@ -253,6 +253,7 @@ AWS 작업은 사용자가 콘솔에서 직접 한다. 사용자 `lab`으로 로
 2. 앱마다 `Synced/Healthy`와 파드 `Running` 확인(`kubectl -n argocd get applicationsets,applications`).
 3. 자동 배포 확인(prd V5): 이미지 CI 수동 실행 → main 태그 커밋 → 약 2분 뒤 새 파드.
 4. 상태 보기(CloudShell): `kubectl -n argocd get applications`, `kubectl -n argocd describe application lab`. 화면은 사용자 PC에서 port-forward(lab-D017, PC 자격 증명은 lab-Q30).
+5. **화면 보기(사용자 Mac, 2026-12-06 확인)**: 한 번 `brew install kubectl` → `aws login`(사용자 `lab`) → `aws eks update-kubeconfig --region ap-northeast-2 --name app-bird-3` → 비밀번호 `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo` → `kubectl -n argocd port-forward svc/argocd-server 8080:80`(창 켜 둠) → **Chrome**에서 `http://localhost:8080`, `admin`. Safari는 로그인이 안 된다(troubleshooting 16). 화면에서 DELETE 금지, 바꾸려면 저장소를 고친다(selfHeal).
 
 ## 4-6. 5단계 준비: ALB 직접 접속 차단 (lab-D027, 클러스터 없이 미리)
 파일: `services/app-bird-3/cluster/platform/aws-load-balancer-controller/values.yaml`(접두사 목록), `cluster/argocd/appset-apps.yaml`(비밀 헤더 조건).
