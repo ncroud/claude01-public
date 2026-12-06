@@ -589,7 +589,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 항목 | 값 | 바꾼 곳 |
 |---|---|---|
 | `job.maxSeconds` | 300(그대로) | — |
-| `api.timeoutSec` | 50 → **35** | `build/config/lab-overrides.yaml` → `make-settings.sh` → `settings.lab.json` |
+| `api.timeoutSec` | 50 → 35 → **33**(실측 0.45 반영) | `build/config/lab-overrides.yaml` → `make-settings.sh` → `settings.lab.json` |
 | `POD_MAX_SYNC` / `POD_MAX_JOBS` / `POD_MAX_QUEUE` | 1/1/3 → **3/1/1** | `cluster/apps/lab/base/03-deployment.yaml` |
 | CPU 요청 / 상한 | 500m/2 → **700m**/2 | 같은 파일 |
 | 메모리(요청 = 상한) | 330Mi → **550Mi** | 같은 파일 |
@@ -605,4 +605,18 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 노드 1대 안 배치 비교: 파드 1 × 동기 6(배포 때 0개 → 중단) / **파드 2 × 동기 3(채택: 배포 중 유지, 몰림 흡수, 작업 2 = 코어 2, 60초 안, Pending 연결)** / 파드 3 × 동기 2(작업 3개로 CPU 경쟁·몰림 503↑·Pending 연결 깨짐) / 파드 2 × 동기 2(안전하지만 받는 양↓). CPU는 거의 다 쓰고 메모리는 약 1.9GiB 남음(계산이 CPU에 묶임 → c7g 선택이 맞음).
 
 **이 설정으로 커버 못 하는 것 → SQS·Karpenter(lab-Q26·Q32)**: 종료 때 대기 작업 취소, 늘린 파드가 기존 대기를 못 가져감, 오래 몰려 작업이 느려지면 "멈춘 작업" 규칙(360초)·drain(320초) 초과, ALB 몰림 503, 스팟 회수 2분, 노드 한계를 넘는 요청.
-- 적용·확인: 다음에 켤 때 동시 3~4개 시험(503·시간·메모리), 큰 b에서 실제/예상 비율 다시 측정.
+- 적용·확인(2026-12-06 두 번째 켬, 아래 "확인 결과")
+
+확인 결과(2026-12-06, 확정값 적용 후):
+
+| 시험 | 결과 | 판단 |
+|---|---|---|
+| 바로 계산 경계(35초 기준) | 20조 200 13.1초, 25조 200 15.3초, 30조 400 `too_long_for_sync` 0.06초 | 실제/예상 **약 0.45**(0.4 아님) → 35면 최악 약 63초 > 60 → **33으로 낮춤** |
+| 33 적용 후 25조 | 400 `too_long_for_sync` 0.17초 | ArgoCD가 파드 교체까지 자동 반영 |
+| 동시 4 × 4회(10조·11조·12조) | **503 0건**. 2코어에 4개면 약 2배(8→16~18초), 한 파드에 3개 몰리면 24.5초 | 확정값 효과 확인. ALB 몰림은 여전(least_outstanding_requests로 안 풀림) |
+| 502 | 11조 시험에서 16건 중 5건, 0.3초 만에. 앱 로그 없음, 파드 재시작 0, ALB `HTTPCode_ELB_502`·`TargetConnectionErrorCount`·`Target_5XX` 모두 없음. 12조 재시험은 0건 | **CloudFront↔ALB 구간에서 간헐적**. 원인 미확정(lab-Q38) |
+| 작업 6개 연속 접수(한 IP) | 202 1건, 503 `busy` 2건(파드 자리 꽉 참), 429 `jobs` 3건(IP당 한도) — 모두 즉시 | "받은 건 처리, 못 받는 건 즉시 거절" 충족. 한 IP로는 4자리 가득 시험 불가 |
+| 대기열 이어받기 | 100조 실행 중 접수된 작업이 대기 → 앞 작업 끝나고 2초 뒤 시작 | `POD_MAX_JOBS 1`·`POD_MAX_QUEUE 1` 설계대로 |
+| 큰 작업 시간 | 100조 41.7초, 90조 38.8초(혼자 계산) | `job.maxSeconds` 300 대비 여유 큼(최악 4배여도 약 170초) |
+| CloudFront 캐시 | 같은 b는 `Hit from cloudfront`로 0.02초, 계산 안 함 | 시험 때는 b를 바꿔야 함 |
+
