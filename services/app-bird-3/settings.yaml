@@ -21,8 +21,11 @@ cluster:
   kubernetesVersion: null        # null: 기존 cluster 스택 값 → 없으면 AWS 기본 버전. 환경 변수 K8S_VERSION이 가장 우선
   capacity: SPOT                 # ON_DEMAND | SPOT(약 60~70% 저렴, AWS가 2분 예고 후 회수할 수 있음. SPOT이면 nodeTypes 2개 이상)
   nodeTypes: [c7g.large, m7g.large, c6g.large]       # 여러 개 가능(앞에서부터 우선, 부족하면 다음). arm64(Graviton)만, 같은 크기만(파드 수 계산이 같도록)
-  nodeDesired: 1
+  nodeDesired: 1                 # 앱 노드(노드그룹 app-bird-3-system, 라벨 app-bird-3/pool=app)
   nodeMax: 3
+  opsNodes:                      # 관측 도구 전용 작은 노드(7단계, 사용자 2026-12-06). null이면 안 만듦. 용량 방식은 capacity를 따름
+    types: [t4g.medium, m7g.medium, m6g.medium]   # arm64, 같은 크기(메모리 4GB). 관측 도구는 계산이 가벼워 버스트형(t4g)도 됨
+    desired: 1                   # 라벨 app-bird-3/pool=ops. 앱 파드는 이 노드에 안 감(앱 Deployment의 nodeAffinity)
   operator: lab                  # kubectl 관리자 권한을 줄 IAM 사용자
   deployRole: null               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
   networkPolicy: false           # 파드 간 접근 기본 차단(같은 앱·ALB·allowFrom만). 2026-12-05 사용자: 일단 끔(정책 파일은 생성되지만 적용 안 됨)

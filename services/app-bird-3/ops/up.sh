@@ -61,6 +61,7 @@ step_cluster() {
   role=$(cfg p cluster.deployRole)
   deploy $NAME-cluster cluster.yaml "$AWS_REGION" KubernetesVersion="$v" AppIdentities="$ids" \
     NodeInstanceTypes="$(cfg p cluster.nodeTypes)" NodeCapacity="$(cfg p cluster.capacity)" NetworkPolicy="$(cfg p cluster.networkPolicy)" NodeDesired="$(cfg p cluster.nodeDesired)" NodeMax="$(cfg p cluster.nodeMax)" \
+    OpsNodeInstanceTypes="$(cfg p cluster.opsNodes.types)" OpsNodeDesired="$(o=$(cfg p cluster.opsNodes.desired); echo ${o:-1})" \
     OperatorUserName="$(cfg p cluster.operator)" ${role:+DeployRoleName=$role}
 }
 step_kubeconfig() {
