@@ -478,6 +478,30 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 앱 노드 | 앱 파드(lab api 2개) | `nodeSelector: app-bird-3/pool: app` | `cluster/apps/<앱>/base/03-deployment.yaml`, `add-app.sh` 템플릿 |
 - 관리 노드 메모리(약): ArgoCD 600MB, LBC 130MB, external-dns 50MB, Prometheus 500~800MB, Loki 300MB, Grafana 150MB, 그 밖 100MB → 약 1.8~2.1GB / 쓸 수 있는 약 3.3GB.
 - **노드가 사라지면**: 관리 노드 → ArgoCD·LBC·external-dns·관측이 몇 분 멈추지만 **서비스는 정상**(ALB·레코드는 AWS에 남고, 요청은 ALB→앱 파드로 바로 감. LBC가 없는 동안 앱 파드가 바뀌면 ALB 대상 목록이 늦게 고쳐짐 → 그동안 배포하지 않기). 앱 노드 → 서비스 약 3분 끊김(10-10장 실험 4).
-- **CoreDNS는 노드마다 필요 없다**: 파드는 공용 주소(`kube-dns` 서비스)로 묻고 어느 노드의 CoreDNS로든 연결된다. 2개를 다른 노드에 두는 것이 핵심(관리 노드가 사라져도 앱이 DynamoDB 등 이름을 찾음). 노드가 많아지면 애드온 autoScaling, 요청이 아주 많으면 NodeLocal DNSCache(노드마다 캐시) — lab은 불필요.
+- **CoreDNS는 노드마다 필요 없다**: 파드는 공용 주소(`kube-dns` 서비스)로 묻고 어느 노드의 CoreDNS로든 연결된다. 2개를 다른 노드에 두는 것이 핵심(관리 노드가 사라져도 앱이 DynamoDB 등 이름을 찾음). 단 실제로는 관리 노드가 바뀔 때마다 한쪽으로 몰린다(10-12장). 노드가 많아지면 애드온 autoScaling, 요청이 아주 많으면 NodeLocal DNSCache(노드마다 캐시) — lab은 불필요.
 - **nodeSelector의 한계**: 파드 쪽 규칙이라 지정을 빠뜨린 파드는 아무 노드로 간다. 노드 쪽에서 막으려면 taint(+ 허용할 파드에 toleration) — Karpenter(8단계)에서 같이 정한다. 그 전에는 "모든 Deployment에 `app-bird-3/pool`" CI 검사를 고려.
 - 바꾸는 곳: 노드 종류·개수 `settings.yaml` → `up.sh --only cluster` / 파드 배치·수·자원 각 values·Deployment → main 병합(ArgoCD) / CoreDNS 배치 `cluster.yaml` → `up.sh --only cluster`.
+
+### 10-12. 노드 분리 첫 실행과 관리 노드 끄기 실험 (2026-12-06)
+`up.sh --pause`로 노드를 나눈 구조(10-11장)를 처음 켜고 확인했다.
+
+| 확인 | 결과 |
+|---|---|
+| 관리자 권한 기다리기(`install.sh`, troubleshooting 17) | 바로 "✅ 관리자 권한" |
+| LBC 인증서 자동 맞춤(troubleshooting 15) | **처음으로 실제 어긋남 → 🔧 자동으로 맞추고 LBC 재시작**, 이후 lab Synced/Healthy |
+| 파드 배치 | ArgoCD 5개·LBC·external-dns는 관리 노드, api 2개는 앱 노드 ✅ |
+| CoreDNS | ⚠️ 2개 모두 앱 노드(아래) |
+| 설치 중 스팟 교체 | 관리 노드가 뜬 지 약 2분 만에 새 노드가 먼저 뜨고 옛 노드는 비운 뒤 종료(잠깐 3대) → 설치 영향 없음 |
+
+**실험: 관리 노드 갑자기 종료** (`aws ec2 terminate-instances`, 1초마다 `curl .../api/health`)
+- 결과: **끊김 없이 계속 200.** 새 관리 노드는 약 1~2분 뒤 Ready, ArgoCD·LBC·external-dns 모두 다시 Running.
+- 비교: 10-10장 실험 4(노드 1대 구조, 앱 노드 종료)는 약 2분 50초 끊김. 노드 분리의 목적(관리 노드가 사라져도 서비스 정상)이 확인됐다.
+- 그동안 ArgoCD 화면(port-forward)은 끊긴다 → 새 노드에서 argocd-server가 뜬 뒤 다시 연결.
+- 실험 뒤 관리 노드가 한 번 더 바뀌었다(스팟 교체로 보임). 그때도 모두 저절로 복구.
+
+**CoreDNS가 한 노드로 몰림**
+- 원인: 관리 노드가 바뀌는 동안 쫓겨난 CoreDNS가 남은 앱 노드로 갔다. 설정이 `ScheduleAnyway`(고르게, 안 되면 아무 데나)라 그대로 뜨고, 쿠버네티스는 이미 뜬 파드를 다시 퍼뜨리지 않는다.
+- 당장: `kubectl -n kube-system rollout restart deploy/coredns`로 다시 퍼뜨린다(서비스 영향 없음). 다만 관리 노드가 바뀔 때마다 다시 몰린다.
+- `DoNotSchedule`(반드시 다른 노드)은 노드 1대일 때 하나가 못 떠서 쓰지 않는다.
+- CoreDNS 자원은 작다(요청 메모리 70Mi·CPU 0.1, 실제 20~40Mi). EKS 애드온은 DaemonSet(노드마다 하나)을 지원하지 않는다.
+- 방향(lab-Q32): Karpenter 단계에서 **NodeLocal DNSCache**(노드마다 DNS 캐시, DaemonSet, platform 앱으로 깃에 추가)를 두고 필요하면 애드온 autoScaling을 켠다. 그 전에는 몰려도 서비스에는 문제없다(앱 노드에 CoreDNS가 있으므로).
