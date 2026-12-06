@@ -28,4 +28,5 @@ ingressClassParams:
       name: app-bird-3
     prefixListsIDs:
       - pl-22a6434b   # 서울 CloudFront origin-facing, 2026-12-04 확인
-
+nodeSelector:                      # 관리 노드에(사용자 2026-12-06). 이 노드가 잠깐 사라져도 ALB는 계속 동작(그동안 대상 목록 갱신만 멈춤)
+  app-bird-3/pool: platform

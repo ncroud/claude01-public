@@ -24,13 +24,11 @@ Parameters:
     Type: Number
   NodeMax:
     Type: Number
-  OpsNodeInstanceTypes:
+  PlatformNodeInstanceTypes:
     Type: CommaDelimitedList
-    Default: ""
-    Description: settings.yaml cluster.opsNodes.types(관측 도구 전용 작은 노드). 비우면 노드그룹을 만들지 않는다
-  OpsNodeDesired:
+    Description: settings.yaml cluster.platformNodes.types - 관리 노드(ArgoCD·LBC·external-dns·관측 도구)
+  PlatformNodeDesired:
     Type: Number
-    Default: 1
   OperatorUserName:
     Type: String
     Description: kubectl 관리자 권한을 줄 IAM 사용자(CloudShell·aws login)
@@ -44,7 +42,6 @@ Parameters:
 
 Conditions:
   HasDeployRole: !Not [!Equals [!Ref DeployRoleName, ""]]
-  HasOpsNodes: !Not [!Equals [!Join [",", !Ref OpsNodeInstanceTypes], ""]]
 
 Resources:
   Cluster:
@@ -103,11 +100,13 @@ Resources:
 
   CoreDns:
     Type: AWS::EKS::Addon
-    DependsOn: NodeGroup   # 노드가 없으면 DEGRADED로 멈춘다(2026-12-04 콘솔에서 확인)
+    DependsOn: [NodeGroup, PlatformNodeGroup]   # 노드가 없으면 DEGRADED로 멈춘다(2026-12-04). 두 노드가 다 있을 때 떠야 나눠 놓인다
     Properties:
       ClusterName: !Ref Cluster
       AddonName: coredns
       ResolveConflicts: OVERWRITE
+      # 2개를 노드마다 하나씩(관리 노드가 사라져도 앱이 이름을 찾게, 사용자 2026-12-06). 노드가 1대뿐이면 같은 노드에도 둔다(ScheduleAnyway)
+      ConfigurationValues: '{"replicaCount":2,"topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}'
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
@@ -129,7 +128,7 @@ Resources:
         MinSize: 1
         MaxSize: !Ref NodeMax
       Labels:
-        app-bird-3/pool: app     # 앱·공용 부품. 관측 도구는 ops 노드(앱 파드는 ops 노드를 피함)
+        app-bird-3/pool: app     # 앱 파드만(앱 Deployment nodeSelector). 관리 부품은 platform 노드
       UpdateConfig:
         MaxUnavailable: 1
       LaunchTemplate:
@@ -139,27 +138,26 @@ Resources:
         Service: app-bird-3
         Env: lab
 
-  # 관측 도구 전용 작은 노드(7단계, settings.yaml cluster.opsNodes). 관측 차트는 nodeSelector app-bird-3/pool=ops
-  OpsNodeGroup:
+  # 관리 노드(settings.yaml cluster.platformNodes): ArgoCD·LBC·external-dns·관측 도구가 nodeSelector app-bird-3/pool=platform
+  PlatformNodeGroup:
     Type: AWS::EKS::Nodegroup
-    Condition: HasOpsNodes
     DependsOn: [VpcCni, KubeProxy, PodIdentityAgent]
     Properties:
       ClusterName: !Ref Cluster
-      NodegroupName: app-bird-3-ops
+      NodegroupName: app-bird-3-platform
       NodeRole: !ImportValue app-bird-3-eks-node-role
       Subnets: !Split [",", !ImportValue app-bird-3-subnets]
       AmiType: AL2023_ARM_64_STANDARD
       CapacityType: !Ref NodeCapacity
-      InstanceTypes: !Ref OpsNodeInstanceTypes
+      InstanceTypes: !Ref PlatformNodeInstanceTypes
       ScalingConfig:
-        DesiredSize: !Ref OpsNodeDesired
-        MinSize: !Ref OpsNodeDesired
-        MaxSize: !Ref OpsNodeDesired
+        DesiredSize: !Ref PlatformNodeDesired
+        MinSize: !Ref PlatformNodeDesired
+        MaxSize: !Ref PlatformNodeDesired
       UpdateConfig:
         MaxUnavailable: 1
       Labels:
-        app-bird-3/pool: ops
+        app-bird-3/pool: platform
       LaunchTemplate:
         Id: !ImportValue app-bird-3-node-lt
         Version: !ImportValue app-bird-3-node-lt-version

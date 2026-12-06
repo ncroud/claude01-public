@@ -67,13 +67,7 @@ spec:
     spec:
       serviceAccountName: $app
       automountServiceAccountToken: false
-      nodeSelector: { kubernetes.io/arch: arm64 }
-      affinity:                  # 관측 전용 ops 노드는 피함(라벨 없는 노드는 허용)
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - { key: app-bird-3/pool, operator: NotIn, values: [ops] }
+      nodeSelector: { kubernetes.io/arch: arm64, app-bird-3/pool: app }   # 앱 노드에만
       securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: $app

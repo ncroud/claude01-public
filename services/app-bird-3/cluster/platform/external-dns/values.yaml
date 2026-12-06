@@ -26,3 +26,5 @@ serviceAccount:
 resources:
   requests: { cpu: 10m, memory: 64Mi }
   limits: { memory: 128Mi }
+nodeSelector:                      # 관리 노드에(사용자 2026-12-06). 사라져도 이미 만든 레코드는 남음
+  app-bird-3/pool: platform

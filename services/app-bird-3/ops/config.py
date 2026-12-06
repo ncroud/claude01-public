@@ -117,16 +117,15 @@ def errors(pf: dict, apps: dict) -> list:
     cap = dig(pf, "cluster.capacity")
     if cap not in ("ON_DEMAND", "SPOT"): e.append("settings.yaml cluster.capacity: ON_DEMAND 또는 SPOT")
     if cap == "SPOT" and isinstance(nts, list) and len(nts) < 2: e.append("settings.yaml cluster.capacity SPOT: nodeTypes를 2개 이상(회수 위험 분산)")
-    ops = dig(pf, "cluster.opsNodes")
-    if ops is not None:
-        ot = ops.get("types") if isinstance(ops, dict) else None
-        if not isinstance(ot, list) or not ot: e.append("settings.yaml cluster.opsNodes.types: 목록 1개 이상(또는 opsNodes: null)")
-        else:
-            for nt in ot:
-                if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", str(nt)): e.append(f"settings.yaml cluster.opsNodes.types {nt}: arm64(Graviton)만")
-            if len({str(nt).split(".")[-1] for nt in ot}) > 1: e.append("settings.yaml cluster.opsNodes.types: 크기가 같아야 함")
-            if cap == "SPOT" and len(ot) < 2: e.append("settings.yaml cluster.opsNodes.types: SPOT이면 2개 이상")
-        if not isinstance(ops.get("desired") if isinstance(ops, dict) else None, int) or ops["desired"] < 1: e.append("settings.yaml cluster.opsNodes.desired: 1 이상 정수")
+    pn = dig(pf, "cluster.platformNodes")
+    pt = pn.get("types") if isinstance(pn, dict) else None
+    if not isinstance(pt, list) or not pt: e.append("settings.yaml cluster.platformNodes.types: 목록 1개 이상(관리 노드)")
+    else:
+        for nt in pt:
+            if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", str(nt)): e.append(f"settings.yaml cluster.platformNodes.types {nt}: arm64(Graviton)만")
+        if len({str(nt).split(".")[-1] for nt in pt}) > 1: e.append("settings.yaml cluster.platformNodes.types: 크기가 같아야 함")
+        if cap == "SPOT" and len(pt) < 2: e.append("settings.yaml cluster.platformNodes.types: SPOT이면 2개 이상")
+    if not isinstance(pn.get("desired") if isinstance(pn, dict) else None, int) or pn["desired"] < 1: e.append("settings.yaml cluster.platformNodes.desired: 1 이상 정수")
     v = dig(pf, "cluster.kubernetesVersion")
     if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("settings.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")
     for k in ("albSubnetCidrC", "albSubnetCidrD"):

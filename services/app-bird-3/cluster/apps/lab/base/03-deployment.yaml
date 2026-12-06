@@ -28,12 +28,7 @@ spec:
       terminationGracePeriodSeconds: 330
       nodeSelector:
         kubernetes.io/arch: arm64
-      affinity:                  # 관측 전용 ops 노드는 피함(라벨 없는 노드는 허용)
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - { key: app-bird-3/pool, operator: NotIn, values: [ops] }
+        app-bird-3/pool: app     # 앱 노드에만(관리 노드는 ArgoCD·관측 도구용, 사용자 2026-12-06)
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532    # distroless nonroot. 이미지 USER가 이름(nonroot)이라 숫자로 적어야 kubelet이 root 아님을 확인한다(2026-12-04 CreateContainerConfigError)
