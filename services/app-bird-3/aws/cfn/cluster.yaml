@@ -105,8 +105,9 @@ Resources:
       ClusterName: !Ref Cluster
       AddonName: coredns
       ResolveConflicts: OVERWRITE
-      # 2개를 노드마다 하나씩(관리 노드가 사라져도 앱이 이름을 찾게, 사용자 2026-12-06). 노드가 1대뿐이면 같은 노드에도 둔다(ScheduleAnyway)
-      ConfigurationValues: '{"replicaCount":2,"topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}'
+      # 2개를 절대 같은 노드에 두지 않는다(필수 반-친화, 사용자 2026-12-06). 노드 1대면 1개는 Pending → 새 노드가 뜨면 바로 거기 뜬다(infra 10-12장)
+      # affinity를 주면 애드온 기본 affinity를 대체하므로 nodeAffinity(linux, amd64/arm64)도 같이 적는다
+      ConfigurationValues: '{"replicaCount":2,"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/os","operator":"In","values":["linux"]},{"key":"kubernetes.io/arch","operator":"In","values":["amd64","arm64"]}]}]}},"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}}}'
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }

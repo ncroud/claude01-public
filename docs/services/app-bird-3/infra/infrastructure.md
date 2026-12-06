@@ -473,12 +473,12 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 묶음 | 파드 | 배치 방법 | 설정 파일 |
 |---|---|---|---|
 | 모든 노드에 하나씩 | kube-proxy, vpc-cni, pod-identity-agent, (7단계) Alloy·node-exporter | DaemonSet | EKS 애드온 / 각 차트 |
-| 노드마다 나눠서 | CoreDNS 2개 | topologySpread(ScheduleAnyway), 두 노드그룹 뒤에 생성 | `cluster.yaml` CoreDns |
+| 노드마다 나눠서 | CoreDNS 2개 | 필수 반-친화(같은 노드에 둘 금지), 두 노드그룹 뒤에 생성 | `cluster.yaml` CoreDns |
 | 관리 노드 | ArgoCD, LBC, external-dns, (7단계) Prometheus·Grafana·kube-state-metrics·Loki | `nodeSelector: app-bird-3/pool: platform` | `cluster/argocd/values.yaml`, `cluster/platform/<부품>/values.yaml` |
 | 앱 노드 | 앱 파드(lab api 2개) | `nodeSelector: app-bird-3/pool: app` | `cluster/apps/<앱>/base/03-deployment.yaml`, `add-app.sh` 템플릿 |
 - 관리 노드 메모리(약): ArgoCD 600MB, LBC 130MB, external-dns 50MB, Prometheus 500~800MB, Loki 300MB, Grafana 150MB, 그 밖 100MB → 약 1.8~2.1GB / 쓸 수 있는 약 3.3GB.
 - **노드가 사라지면**: 관리 노드 → ArgoCD·LBC·external-dns·관측이 몇 분 멈추지만 **서비스는 정상**(ALB·레코드는 AWS에 남고, 요청은 ALB→앱 파드로 바로 감. LBC가 없는 동안 앱 파드가 바뀌면 ALB 대상 목록이 늦게 고쳐짐 → 그동안 배포하지 않기). 앱 노드 → 서비스 약 3분 끊김(10-10장 실험 4).
-- **CoreDNS는 노드마다 필요 없다**: 파드는 공용 주소(`kube-dns` 서비스)로 묻고 어느 노드의 CoreDNS로든 연결된다. 2개를 다른 노드에 두는 것이 핵심(관리 노드가 사라져도 앱이 DynamoDB 등 이름을 찾음). 단 실제로는 관리 노드가 바뀔 때마다 한쪽으로 몰린다(10-12장). 노드가 많아지면 애드온 autoScaling, 요청이 아주 많으면 NodeLocal DNSCache(노드마다 캐시) — lab은 불필요.
+- **CoreDNS는 노드마다 필요 없다**: 파드는 공용 주소(`kube-dns` 서비스)로 묻고 어느 노드의 CoreDNS로든 연결된다. 2개를 다른 노드에 두는 것이 핵심(관리 노드가 사라져도 앱이 DynamoDB 등 이름을 찾음). 처음 설정(ScheduleAnyway)은 관리 노드가 바뀔 때마다 한쪽으로 몰려서 필수 반-친화로 바꿨다(10-12장). 노드가 많아지면 애드온 autoScaling, 요청이 아주 많으면 NodeLocal DNSCache(노드마다 캐시) — lab은 불필요.
 - **nodeSelector의 한계**: 파드 쪽 규칙이라 지정을 빠뜨린 파드는 아무 노드로 간다. 노드 쪽에서 막으려면 taint(+ 허용할 파드에 toleration) — Karpenter(8단계)에서 같이 정한다. 그 전에는 "모든 Deployment에 `app-bird-3/pool`" CI 검사를 고려.
 - 바꾸는 곳: 노드 종류·개수 `settings.yaml` → `up.sh --only cluster` / 파드 배치·수·자원 각 values·Deployment → main 병합(ArgoCD) / CoreDNS 배치 `cluster.yaml` → `up.sh --only cluster`.
 
@@ -501,7 +501,9 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 
 **CoreDNS가 한 노드로 몰림**
 - 원인: 관리 노드가 바뀌는 동안 쫓겨난 CoreDNS가 남은 앱 노드로 갔다. 설정이 `ScheduleAnyway`(고르게, 안 되면 아무 데나)라 그대로 뜨고, 쿠버네티스는 이미 뜬 파드를 다시 퍼뜨리지 않는다.
-- 당장: `kubectl -n kube-system rollout restart deploy/coredns`로 다시 퍼뜨린다(서비스 영향 없음). 다만 관리 노드가 바뀔 때마다 다시 몰린다.
-- `DoNotSchedule`(반드시 다른 노드)은 노드 1대일 때 하나가 못 떠서 쓰지 않는다.
-- CoreDNS 자원은 작다(요청 메모리 70Mi·CPU 0.1, 실제 20~40Mi). EKS 애드온은 DaemonSet(노드마다 하나)을 지원하지 않는다.
-- 방향(lab-Q32): Karpenter 단계에서 **NodeLocal DNSCache**(노드마다 DNS 캐시, DaemonSet, platform 앱으로 깃에 추가)를 두고 필요하면 애드온 autoScaling을 켠다. 그 전에는 몰려도 서비스에는 문제없다(앱 노드에 CoreDNS가 있으므로).
+- 그때 손으로 푼 방법: `kubectl -n kube-system rollout restart deploy/coredns`(서비스 영향 없음).
+- 요구(사용자): 노드가 2대 이상이면 반드시 나뉘어 있을 것. 노드 1대일 때는 1개든 2개든 상관없음. 도구(descheduler 등)는 쓰지 않는다.
+- 비교한 안: ① 몰린 뒤 다시 나누는 기능은 쿠버네티스에 없다(이미 뜬 파드는 안 옮김) → descheduler나 직접 만든 CronJob이 필요해 제외 ② topologySpread `DoNotSchedule`+`minDomains: 2` → 동작은 맞지만 애드온 업데이트로 파드가 바뀔 때 옛·새 파드를 섞어 세서 다시 몰릴 수 있다(`matchLabelKeys` 추가 필요), 설정이 복잡 ③ **필수 반-친화**(같은 노드에 kube-dns 둘 금지) → 채택.
+- **채택(`cluster.yaml` CoreDns)**: `podAntiAffinity.requiredDuringScheduling…`(topologyKey hostname). 노드 1대면 1개 Running·1개 Pending, 새 노드가 Ready가 되면 Pending이 바로 거기 뜬다 = 저절로 분배. 업데이트 때도 같은 노드에 둘이 될 수 없어 몰림이 원천적으로 없다. 애드온 스키마(v1.14.7-eksbuild.42)가 `affinity`를 받는 것 확인. affinity를 주면 애드온 기본값(linux·amd64/arm64 nodeAffinity + 되도록 다른 노드)을 대체하므로 nodeAffinity도 같이 적었다.
+- 확인할 것(다음에 켤 때): CoreDNS가 노드마다 1개, 관리 노드 끄기 → 1개 Pending → 새 노드에 다시 뜸.
+- CoreDNS 자원은 작다(요청 메모리 70Mi·CPU 0.1, 실제 20~40Mi). EKS 애드온은 DaemonSet(노드마다 하나)을 지원하지 않는다. 노드가 많아지면(Karpenter) 애드온 autoScaling·NodeLocal DNSCache를 그때 검토.
