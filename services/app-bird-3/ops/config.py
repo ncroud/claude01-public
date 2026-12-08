@@ -99,7 +99,7 @@ def karp(pf: dict) -> str:
         f"        - {{ key: karpenter.sh/capacity-type, operator: In, values: [{cap}] }}",
         "        - { key: kubernetes.io/arch, operator: In, values: [arm64] }",
         "  limits:", f"    cpu: \"{k['cpuLimit']}\"                         # Karpenter가 띄운 노드 CPU 합계 상한",
-        "  disruption:", "    consolidationPolicy: WhenEmpty     # 빈 노드만 지움(파드를 옮기지 않음)",
+        "  disruption:", f"    consolidationPolicy: {k['consolidation']}   # settings.yaml cluster.karpenter.consolidation",
         f"    consolidateAfter: {k['emptyAfter']}"]) + "\n"
 
 
@@ -167,11 +167,12 @@ def errors(pf: dict, apps: dict) -> list:
         if cap == "SPOT" and len(pt) < 2: e.append("settings.yaml cluster.platformNodes.types: SPOT이면 2개 이상")
     if not isinstance(pn.get("desired") if isinstance(pn, dict) else None, int) or pn["desired"] < 1: e.append("settings.yaml cluster.platformNodes.desired: 1 이상 정수")
     kp = dig(pf, "cluster.karpenter")
-    if not isinstance(kp, dict): e.append("settings.yaml cluster.karpenter 없음(nodeTypes·cpuLimit·emptyAfter)")
+    if not isinstance(kp, dict): e.append("settings.yaml cluster.karpenter 없음(nodeTypes·cpuLimit·consolidation·emptyAfter)")
     else:
         for nt in kp.get("nodeTypes") or []:
             if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", str(nt)): e.append(f"settings.yaml cluster.karpenter.nodeTypes {nt}: arm64(Graviton)만")
         if not isinstance(kp.get("cpuLimit"), int) or kp["cpuLimit"] < 1: e.append("settings.yaml cluster.karpenter.cpuLimit: 1 이상 정수(코어)")
+        if kp.get("consolidation") not in ("WhenEmpty", "WhenEmptyOrUnderutilized"): e.append("settings.yaml cluster.karpenter.consolidation: WhenEmpty 또는 WhenEmptyOrUnderutilized")
         if not re.match(r"^[0-9]+[smh]$", str(kp.get("emptyAfter"))): e.append("settings.yaml cluster.karpenter.emptyAfter 형식(예 5m)")
     v = dig(pf, "cluster.kubernetesVersion")
     if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("settings.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")

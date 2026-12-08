@@ -39,5 +39,5 @@ spec:
   limits:
     cpu: "4"                         # Karpenter가 띄운 노드 CPU 합계 상한
   disruption:
-    consolidationPolicy: WhenEmpty     # 빈 노드만 지움(파드를 옮기지 않음)
+    consolidationPolicy: WhenEmptyOrUnderutilized   # settings.yaml cluster.karpenter.consolidation
     consolidateAfter: 5m

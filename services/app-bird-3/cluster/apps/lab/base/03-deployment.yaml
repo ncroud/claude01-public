@@ -32,6 +32,13 @@ spec:
       nodeSelector:
         kubernetes.io/arch: arm64
         app-bird-3/pool: app     # 앱 노드에만(관리 노드는 ArgoCD·관측 도구용, 사용자 2026-12-06)
+      affinity:
+        nodeAffinity:   # 가능하면 노드그룹 노드 먼저, 자리가 없을 때만 Karpenter 노드(선호, 강제 아님. lab-D033)
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - { key: karpenter.sh/nodepool, operator: DoesNotExist }
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532    # distroless nonroot. 이미지 USER가 이름(nonroot)이라 숫자로 적어야 kubelet이 root 아님을 확인한다(2026-12-04 CreateContainerConfigError)

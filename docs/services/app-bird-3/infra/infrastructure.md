@@ -699,7 +699,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 기존 앱 노드그룹 | 그대로 1대 | 지금 구조를 거의 건드리지 않고 "3번째 파드 대기"가 풀리는지 바로 잼 |
 | 노드 종류 | `cluster.nodeTypes` 따름(c7g·m7g·c6g large), 스팟, arm64 | 사용자: xlarge 뺌. 같은 크기라 파드 수 계산이 같음, 값은 한 곳(lab-D032) |
 | CPU 상한 | 4코어 | large 2대 → 앱 파드 2 + 4 = 6 = KEDA 최대 |
-| 빈 노드 | WhenEmpty, 5분 | 파드를 옮기지 않음. KEDA 줄이기(7분 대기 뒤 5분에 1개)와 맞춤 |
+| 합치기 | **WhenEmptyOrUnderutilized, 5분**(처음 WhenEmpty, 사용자 2026-12-08 바꿈) | 빈 노드를 지우고, 덜 쓰인 Karpenter 노드의 파드는 다른 노드(노드그룹 포함) 남는 자리로 옮긴 뒤 지움. 상태가 5분 그대로일 때만, 한 번에 1대. 스팟끼리 바꾸기는 기본값이 꺼져 있어 지우기만 |
+| 앱 파드 자리 | 노드그룹 노드 선호(`karpenter.sh/nodepool` 없는 노드, preferred) | 자리가 있으면 노드그룹 먼저 → 옮기는 일 자체가 줄어듦. 강제가 아님 |
 | 스팟 중단 알림(SQS·EventBridge) | 안 씀(A안) | 늘리고 줄이는 데 필요 없음. 중단 예고는 termination-handler(DaemonSet이라 Karpenter 노드에도 자동) |
 
 만든 것:
@@ -718,3 +719,16 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 
 적용 순서(AWS 반영은 사용자 허락 후): ① 메인 병합 ② `up.sh`(base에 역할 추가 → cluster에 Pod Identity → ArgoCD가 Karpenter·규칙 배포). 처음 `check-keep pre`는 역할이 아직 없어 `app-bird-3-karpenter` ❌ → `base` 단계부터 실행(`up.sh --from base`)하거나 그 항목만 예상된 실패로 본다.
 시험 계획: 실험 10과 같은 부하 → 파드 3~6개, Karpenter 노드 1~2대, 상한 4코어에서 멈춤 → 부하 멈춤 → 파드 줄고 빈 노드 5분 뒤 삭제 → `down.sh`의 `karpenter` 단계 확인.
+
+**스팟 회수 때 노드 종류별 차이와 합치기(사용자 2026-12-08 논의)**
+| | 기존 앱 노드(관리형 노드그룹) | Karpenter 노드 |
+|---|---|---|
+| 재조정 권고(보통 몇 분 전) | 노드그룹 용량 재조정: 새 노드 먼저 → 비움 | 처리하는 쪽 없음(termination-handler 재조정 끔, SQS 없음) |
+| 2분 예고 | termination-handler가 비움 | termination-handler가 비움 |
+| 대신할 노드 | 노드그룹이 1대를 맞춤 | 대기 파드를 보고 Karpenter |
+
+- 기존 노드가 2분 예고만 받고 회수되면 Karpenter 노드가 먼저 떠(약 1분) 파드가 그쪽으로 가고, 노드그룹의 새 노드는 빈다 → **합치기(WhenEmptyOrUnderutilized)가 5분 뒤 파드를 노드그룹 노드로 옮기고 Karpenter 노드를 지운다.**
+- KEDA가 줄일 때 ReplicaSet이 노드그룹 쪽 파드를 먼저 지워도(파드가 몰린 노드 쪽을 먼저 지우는 경향) 같은 방식으로 정리된다.
+- 옮길 때 진행 중 계산은 정상 종료(최대 330초)로 끝까지, 대기열에서 시작 안 한 작업은 실패로 기록(lab-Q17, SQS lab-Q26에서 해결).
+- AMI 교체(drift)는 Karpenter가 스스로 정하는 교체라 **새 노드를 먼저** 띄운 뒤 옛 노드를 비운다(SQS 불필요). 스팟 회수만 SQS가 있어야 미리 띄운다.
+- 시험할 것: ① 기존 앱 노드를 콘솔에서 종료(회수 흉내) → 5분 뒤 파드가 노드그룹 새 노드로 옮겨지고 Karpenter 노드 삭제 ② KEDA 줄이기 뒤 Karpenter 노드 삭제.
