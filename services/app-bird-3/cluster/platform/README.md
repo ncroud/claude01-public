@@ -11,6 +11,7 @@
 | `alloy` | grafana 1.16.0 | monitoring | **노드마다(DaemonSet)** 자기 노드 파드 로그 파일(`/var/log/pods`, 모든 네임스페이스) → Loki | 없음 |
 | `aws-node-termination-handler` | eks-charts 0.21.0 | kube-system | 스팟 2분 중단 예고·정기 점검 예고를 노드마다 감지 → 그 노드 drain(IMDS 방식 DaemonSet, hostNetwork). 재조정 권고는 노드 그룹이 처리하므로 끔. 8단계 Karpenter 때 교체 | 없음 |
 | `alloy-events` | grafana 1.16.0(alloy 차트) | monitoring | 쿠버네티스 이벤트 → Loki. Deployment 1개(관리 노드, 중복 방지) | 없음 |
+| `metrics-server` | metrics-server 3.14.0 | kube-system | 파드·노드의 지금 CPU·메모리 → `kubectl top`, HPA·KEDA cpu 기준. 1개(관리 노드), 저장 안 함 | 없음 |
 
 나중: 메트릭 S3 보관(Thanos), Tempo(`infra/infrastructure.md` 6장).
 값에 AWS ID를 적지 않는다: LB Controller는 VPC를 이름 태그(`Name=app-bird-3`)로 찾는다.

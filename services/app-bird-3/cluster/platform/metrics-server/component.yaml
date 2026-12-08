@@ -1,0 +1,8 @@
+# 플랫폼 부품: metrics-server (ApplicationSet platform이 읽음)
+# 파드·노드의 지금 CPU·메모리를 kubelet에서 15초마다 받아 쿠버네티스 API(metrics.k8s.io)로 내놓는다. 저장은 안 함.
+# 사용자 2026-12-08: kubectl top, KEDA cpu 기준(HPA)에 필요. EKS는 기본으로 깔지 않는다.
+name: metrics-server
+namespace: kube-system
+chart: metrics-server
+repoURL: https://kubernetes-sigs.github.io/metrics-server/
+version: 3.14.0         # 2026-12-08 최신(앱 v0.9.0)

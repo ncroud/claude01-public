@@ -1,0 +1,6 @@
+# 1개, 관리 노드. lab 규모라 2개(고가용)는 안 함 — 잠깐 죽어도 HPA가 판단을 멈출 뿐 파드는 그대로.
+replicas: 1
+nodeSelector: { app-bird-3/pool: platform }
+resources:
+  requests: { cpu: 20m, memory: 48Mi }
+  limits: { memory: 96Mi }
