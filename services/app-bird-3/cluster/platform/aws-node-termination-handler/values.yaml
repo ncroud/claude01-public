@@ -1,0 +1,11 @@
+# IMDS 방식: 노드마다 DaemonSet(hostNetwork로 인스턴스 메타데이터를 봄). AWS 권한·SQS 불필요.
+# 2분 예고 → 노드 cordon → 파드 정상 종료(drain) → Loki는 flush_on_shutdown으로 S3에 올리고 끝남.
+enableSpotInterruptionDraining: true
+enableScheduledEventDraining: true    # AWS 정기 점검 예고도 drain
+enableRebalanceMonitoring: false      # 재조정 권고는 관리형 노드 그룹이 처리(새 노드 먼저) — 겹치지 않게 끔
+enableRebalanceDraining: false
+emitKubernetesEvents: true            # 예고·drain을 쿠버네티스 이벤트로 남김 → alloy-events가 Loki로 보냄
+useHostNetwork: true
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 64Mi }

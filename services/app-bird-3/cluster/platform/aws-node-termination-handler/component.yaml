@@ -1,0 +1,8 @@
+# 플랫폼 부품: aws-node-termination-handler (IMDS 방식, ApplicationSet platform이 읽음)
+# 스팟 2분 중단 예고를 노드마다 감지해 그 노드를 drain한다(관리형 노드 그룹은 재조정 권고만 처리, 2분 예고는 처리 안 함).
+# 사용자 2026-12-08: 관리 노드가 drain 없이 사라져 Loki 로그를 잃는 경우를 막으려고 추가. 8단계 Karpenter가 오면 그쪽 중단 처리로 바꾼다.
+name: aws-node-termination-handler
+namespace: kube-system
+chart: aws-node-termination-handler
+repoURL: https://aws.github.io/eks-charts
+version: 0.21.0         # 2026-12-08 최신(앱 v1.19.0)

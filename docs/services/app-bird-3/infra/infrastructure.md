@@ -286,15 +286,17 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 저장 권한 | S3 `app-bird-3-loki-…`(base, Retain, 공개 차단·암호화·HTTPS 강제), 역할 `app-bird-3-loki`(base, 이 버킷만), Pod Identity `monitoring/loki`(cluster) | 키 없음. 노드 → S3는 게이트웨이 엔드포인트(전송비 없음) |
 | 비용 | S3 저장·요청 월 몇십 원 수준 | 로그 양 적음 |
 
-유실 대비(사용자 2026-12-08: 아래 1~4 적용):
-| 상황 | 유실 | 장치 |
+유실 대비(사용자 2026-12-08). 장치: ① Loki `flush_on_shutdown`(종료 유예 60초) ② Loki WAL을 노드 디스크 `/var/lib/loki`(hostPath, initContainer가 10001로 chown) ③ Alloy 읽은 위치를 노드 디스크 `/var/lib/alloy` ④ Alloy 재시도 약 20분 ⑤ `max_chunk_age` 20m ⑥ **aws-node-termination-handler**(IMDS): 스팟 2분 예고에도 drain.
+- 바로잡음: EKS 관리형 노드 그룹은 **재조정 권고**에만 "새 노드 먼저 → drain"을 하고, **2분 중단 예고만 오면 drain하지 않는다**(노드가 사라진 뒤 자동 확장 그룹이 새로 띄움, 3~5분). 그래서 ⑥을 더함.
+| 상황 | 예상된 교체(정상 종료) | 예상치 못한 교체 |
 |---|---|---|
-| 앱 파드 교체 | 거의 0(마지막 몇 초) | 로그는 노드 파일, Alloy가 몇 초 안에 읽음 |
-| Alloy 교체 | 0, 중복 없음 | 읽은 위치를 노드 디스크 `/var/lib/alloy`(hostPath)에 저장 |
-| Loki 교체(계획) | 거의 0 | `flush_on_shutdown` |
-| 앱 노드 사라짐 | 몇 초 | — |
-| 관리 노드 스팟 예고 → drain | 거의 0 | 예고 2분 안에 정상 종료 → `flush_on_shutdown` |
-| 관리 노드 갑자기 사라짐 | Loki 메모리의 최대 20분치 | `max_chunk_age` 20m. 새 Loki가 뜰 때까지 Alloy는 약 20분 재시도(`max_backoff_retries` 25, 최대 간격 1분) — 그 안에 돌아오면 앱 로그는 잃지 않음 |
+| 앱 파드 | 거의 0 | 거의 0(로그는 노드 파일) |
+| Alloy | 0, 중복 없음(③) | 0, 마지막 몇 초 중복 가능 |
+| alloy-events | 거의 0(이벤트는 API에 약 1시간 남음, 다시 읽음) | 같음, 일부 중복 가능 |
+| Loki | 거의 0(①) | 컨테이너 재시작·파드 재생성 모두 거의 0(②, 같은 노드로 돌아옴) |
+| 앱 노드 | 거의 0(재조정 권고 또는 ⑥ drain) | 몇 초~몇십 초(그 노드의 못 보낸 파일) |
+| 관리 노드 | 거의 0(재조정 권고 또는 ⑥ drain → ①). 멈춘 3~5분은 ④로 기다림 | **최대 20분치**(⑤): 예고 없는 장애만 남음(드묾) |
+| 클러스터 끄기 | 노드 그룹 삭제 때 drain → 거의 0 **예상(미확인, 첫 시험 때 확인)** | — |
 
 메모리 계산(관리 노드, 설정 기준): 기존 예약 약 950Mi(Prometheus 400, Grafana 128, LB Controller 128, CoreDNS 70, 나머지) + Loki 256Mi + Alloy 64Mi + alloy-events 48Mi(+리로더 각 약 50Mi) ≈ 1.4GiB. 앱 노드에도 Alloy 약 114Mi(앱 파드 2개 1.1GiB와 함께 들어감) / 쓸 수 있는 약 3.3GiB. 단 **ArgoCD는 예약 0인데 실제 500~900Mi 추정** → 실제 사용 2~2.7GiB까지 가능. 켤 때 `kubectl top`으로 재고, 2GiB를 넘으면 `m7g.large`. ArgoCD에도 예약값을 넣는 것을 검토(열린 결말).
 
