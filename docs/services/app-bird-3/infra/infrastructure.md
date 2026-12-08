@@ -574,7 +574,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
   | `matchLabelKeys` | 없음 | `[pod-template-hash]` | 같은 버전 파드끼리만 셈 → 애드온 업데이트 때도 몰리지 않음 |
   - 노드 사라짐(1대) → 1개 Running·1개 Pending / 새 노드 Ready → Pending이 거기 뜸 = 저절로 분배 / 업데이트 → 새 파드끼리 나뉨 / 평소 → 노드마다 1개.
   - 애드온 스키마(v1.14.7-eksbuild.42)는 `topologySpreadConstraints`를 배열로만 검사(안쪽 필드는 그대로 통과), 쿠버네티스 1.37은 세 필드 모두 정식 지원. 애드온 기본 affinity(linux·amd64/arm64, 되도록 다른 노드)는 그대로 남는다.
-- 확인할 것(다음에 켤 때): CoreDNS가 노드마다 1개, 관리 노드 끄기 → 1개 Pending → 새 노드에 다시 뜸.
+- 확인(2026-12-08, `infra/experiments.md` 실험 11): 관리 노드 종료 → CoreDNS 새 파드가 앱 노드로 가지 않고 새 관리 노드를 기다렸다가 노드마다 1개로 복귀.
 - CoreDNS 자원은 작다(요청 메모리 70Mi·CPU 0.1, 실제 20~40Mi). EKS 애드온은 DaemonSet(노드마다 하나)을 지원하지 않는다. 노드가 많아지면(Karpenter) 애드온 autoScaling·NodeLocal DNSCache를 그때 검토.
 
 ### 10-13. 관측 1차 설치 확인과 부하 시험 (2026-12-06)
@@ -652,5 +652,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 - **"동시 6 전에 새 노드 파드"는 CPU로 보장 못 함**: CPU는 2개 이상인지만 안다. 예상 지연 = 60초 + KEDA 15~30초 + 스팟 노드 60~90초 + 이미지·준비 20~40초 ≈ 3~3.5분. 그사이 몰려도 60초 안 처리(최악 4배)로 맞춰 둠. 정확히 "동시 4에서 늘리기"는 앱 수치(lab-Q24) 필요.
 - **적용 결과(실험 9)**: KEDA 설치 전에 `replicas` 삭제가 먼저 반영돼 파드가 5초 동안 1개였다가 HPA가 2로 되돌림(요청 없어 영향 없음). 이제 KEDA는 켤 때 함께 뜨므로 재발하지 않는다. `projects.yaml`은 `install.sh`만 적용하므로 켜진 클러스터에 저장소·네임스페이스를 더하면 손으로 `kubectl apply`.
 - 적용 순서 주의: `replicas`를 지운 커밋이 적용되는 순간 잠깐 1개가 될 수 있어 ScaledObject를 같은 커밋에 둔다. KEDA CRD가 없으면 `lab` 동기화가 실패하고 재시도하므로 KEDA(platform)가 먼저 떠야 한다.
+
+**관리 노드 갑자기 종료 재시험(실험 11)**: 서비스 끊김 0, CoreDNS 재배치 정상, HPA는 metrics-server가 없는 동안 파드 수 유지, **Loki 로그 유실 0**(종료 절차 중 `flush_on_shutdown`으로 S3에 올림 + 앱 노드 Alloy 재시도). 전원이 갑자기 나가는 장애는 종료 절차가 없어 최대 약 20분 유실 한계는 그대로.
 
 **502 재현 시험 2회째(lab-Q38)**: 90초 쉰 뒤 동시 4 × 4회 16건 모두 200, 재현 안 됨(실험 6).

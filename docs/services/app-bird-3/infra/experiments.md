@@ -540,6 +540,57 @@ kubectl -n app-bird-3 get pods -o wide; kubectl -n app-bird-3 get events --sort-
 - CPU는 "코어가 꽉 찼다"까지만 알려 주고 "얼마나 넘쳤나"는 모른다. 몰린 정도에 맞춰 한 번에 늘리려면 앱 수치(실행 + 대기 계산 수, lab-Q24)가 기준이어야 한다.
 - 참고: 실험 9 때도 새 파드(7tghf)에 `FailedScheduling`(Insufficient cpu)이 한 번 찍혔다. 줄어드는 파드가 정상 종료하는 동안 CPU 요청을 잡고 있어서 잠깐 자리가 없었던 것으로 보인다(곧 Running).
 
+### 실험 11. 관리 노드 갑자기 종료(Loki·KEDA·metrics-server가 올라간 뒤)
+**목적**: 2026-12-06 실험 2를 지금 구조로 다시 한다. 서비스, CoreDNS 재배치(10-12장 설정의 첫 실제 확인), HPA, **Loki 로그 유실**을 본다.
+
+**명령**
+```bash
+# 1. 10초마다 번호를 찍는 MARKER 파드를 앱 노드에(관리 노드와 같이 죽지 않게). 시험용, Git 밖
+kubectl create ns tmp-marker && kubectl -n tmp-marker run marker --image=busybox:1.36 --restart=Never --overrides='{"spec":{"nodeSelector":{"app-bird-3/pool":"app"}}}' -- sh -c 'i=0; while true; do i=$((i+1)); echo "MARKER $i $(date -u +%H:%M:%S)"; sleep 10; done'
+kubectl -n tmp-marker get pod -o wide; kubectl -n tmp-marker logs marker --tail=3
+curl -sG http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={namespace="tmp-marker"}' --data-urlencode "start=$(date -u -d '-5 min' +%s)000000000" --data-urlencode 'limit=3' | python3 -c 'import sys,json; [print(v[1]) for s in json.load(sys.stdin)["data"]["result"] for v in s["values"]]'
+# 2. (다른 터미널) 서비스 지켜보기
+while true; do echo "$(date -u +%H:%M:%S) $(curl -s -o /dev/null -m 3 -w '%{http_code}' https://lab.nc2030.com/api/health)"; sleep 1; done | tee ~/tmp-health.log
+# 3. 관리 노드 종료
+date -u +%T; id=$(aws ec2 describe-instances --filters Name=private-dns-name,Values=$(kubectl get nodes -l app-bird-3/pool=platform -o jsonpath='{.items[0].metadata.name}') --query 'Reservations[0].Instances[0].InstanceId' --output text); aws ec2 terminate-instances --instance-ids $id --query 'TerminatingInstances[].CurrentState.Name' --output text
+# 4. 복구 지켜보기(반복)
+date -u +%T; kubectl get nodes -L app-bird-3/pool; kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide; kubectl -n monitoring get pod loki-0; kubectl -n app-bird-3 get hpa
+date -u +%T; kubectl -n monitoring get pod loki-0; kubectl -n keda get pods; kubectl -n kube-system get pods -l app.kubernetes.io/name=metrics-server; kubectl -n app-bird-3 get hpa
+# 5. 유실 구간(MARKER 번호가 빠진 곳). 이벤트 줄이 같은 네임스페이스에 섞이므로 MARKER 줄만 고른다
+kubectl -n monitoring port-forward svc/loki 3100:3100 > /tmp/pf.log 2>&1 & sleep 3
+curl -sG http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={namespace="tmp-marker"} |~ "^MARKER "' --data-urlencode "start=$(date -u -d '-30 min' +%s)000000000" --data-urlencode 'limit=500' --data-urlencode 'direction=forward' | python3 -c '
+import sys,json
+n=sorted({int(v[1].split()[1]) for s in json.load(sys.stdin)["data"]["result"] for v in s["values"]})
+print("Loki에 있는 MARKER:", n[0], "~", n[-1], "개수", len(n))
+gap=[i for i in range(n[0], n[-1]+1) if i not in n]
+print("빠진 번호:", gap if gap else "없음")'; kubectl -n tmp-marker logs marker | tail -1
+# 6. 서비스 기록
+echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp-health.log | head -20
+```
+(처음 유실 조회는 MARKER 줄만 고르지 않아 이벤트 줄(`kind=Pod`)을 숫자로 읽다 실패했다. `|~ "^MARKER "`를 넣어 다시 했다.)
+
+**결과**
+| 시각(UTC) | 일 |
+|---|---|
+| 12:22:22 | MARKER 1번(앱 노드), Loki에 바로 들어옴 |
+| 12:23:49 | 관리 노드 종료 |
+| 12:24:07 | 관리 노드 NotReady, `loki-0` 이미 Pending(14초), CoreDNS는 둘 다 Running으로 보임, HPA 2개 |
+| 약 12:25:35 | 새 관리 노드 Ready(종료 약 1분 45초 뒤) |
+| 12:26:15 | CoreDNS 새 파드가 **새 관리 노드에**(앱 노드로 가지 않고 기다림), `loki-0` Init, HPA `cpu: <unknown>`(metrics-server 없음, 파드 수 그대로) |
+| 12:27:42 | Loki·KEDA 3개·metrics-server Running, HPA `cpu: 0%/100%` |
+- 서비스: 494초 동안 **모두 200**(끊김 0).
+- 로그: MARKER **1~36번 모두 Loki에 있음, 빠진 번호 없음**(파드 기록 36번 12:28:13과 일치).
+- 파드 수: 끝까지 2개(HPA가 값을 모르는 동안에도 바꾸지 않음).
+
+**판단**
+- 노드 분리 목적(관리 노드가 사라져도 서비스 정상)이 Loki·KEDA가 늘어난 뒤에도 유지된다.
+- **CoreDNS 설정(`DoNotSchedule`·`minDomains 2`·`matchLabelKeys`) 첫 실제 확인**: 남은 노드로 몰리지 않고 새 노드를 기다렸다가 노드마다 1개로 돌아왔다.
+- **로그 유실 0의 이유는 두 가지**:
+  - 종료 전 줄(1~9번): 노드와 WAL(노드 디스크)은 사라졌는데 남았다 → `terminate-instances`는 전원을 바로 끄지 않고 OS 종료 절차를 밟아 kubelet이 파드를 정상 종료했고, Loki가 `flush_on_shutdown`으로 S3에 올렸다. `loki-0`이 종료 14초 만에 Pending이 된 것도 이 때문.
+  - Loki가 없던 약 4분(약 10~30번): 앱 노드 Alloy가 보내지 못한 줄을 들고 재시도(약 20분)하다가 Loki가 돌아오자 보냈다.
+- **한계**: 이 결과는 OS가 종료 절차를 밟는 경우(`terminate-instances`, 스팟 회수)다. 전원이 갑자기 나가거나 커널이 멈추는 하드웨어 장애는 종료 절차가 없어, Loki가 아직 S3에 안 올린 부분(최대 약 20분)이 사라질 수 있다는 설계상 한계가 그대로다. EC2에서 일부러 만들기 어렵다.
+- HPA는 metrics-server가 없는 동안 값을 모르면 파드 수를 그대로 둔다 → 관리 노드 장애가 앱 파드 수를 흔들지 않는다.
+
 ### 이 날의 설정 변경(실험 근거로 반영)
 - metrics-server 추가(실험 1).
 - KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합 뒤 클러스터에 적용(실험 9).
