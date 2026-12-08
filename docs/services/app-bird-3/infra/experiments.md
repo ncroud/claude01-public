@@ -4,7 +4,274 @@
 - 명령은 CloudShell(`~/claude01`)에서 그대로 다시 돌릴 수 있게 적는다. `tmp-`로 시작하는 스크립트는 CloudShell 홈(`~`)에 만든 임시 스크립트이고 저장소에는 두지 않는다.
 - 계정 ID, 비밀 값, 노드 공인 IP는 적지 않는다.
 - 설계에 반영한 결론은 `infrastructure.md`(해당 장)와 `open-items.md`에도 남긴다. 이 문서는 근거 자료다.
-- 2026-12-06 이전 실험(부하 시험, 502 관찰, drain 시험 등)은 `infrastructure.md` 10-13장에 있다.
+- 명령 칸: 그때 CloudShell에 붙여 넣은 기록에서 옮겼다. 기록이 없는 것은 "기록 없음"이라고 적고 어떤 명령이었는지 설명한다. 그때 안내만 하고 실행 기록이 남지 않은 명령은 그렇다고 표시한다.
+- 시험용 큰 수(b)는 캐시를 피하려고 매번 조금씩 바꿨다. 결과의 "N조"는 b의 크기다.
+- 2026-12-03 계산별 메모리 측정은 클러스터가 아니라 로컬(x86)에서 한 것이라 `infrastructure.md` 4장에 그대로 둔다.
+
+---
+
+## 2026-12-04
+
+환경: 노드 1대(c7g.large), 앱 파드 1개 → 실험 때만 2개. 이때 앱 네임스페이스는 `app-bird-3`.
+
+### 실험 1. 한 노드에 앱 파드 2개(lab-Q24 근거)
+**목적**: c7g.large 한 대에 앱 파드가 2개 들어가는지, 비동기 작업이 정상인지 본다.
+
+**명령**
+- 파드를 2개로 늘리는 것은 `kubectl scale`이 아니라 Git으로 했다. `03-deployment.yaml`의 `replicas`를 1 → 2로 바꿔 main에 병합했고, 실험 뒤 1로 되돌렸다. `kubectl scale`로 늘리면 ArgoCD(selfHeal)가 몇 초 안에 되돌리기 때문이다.
+```bash
+kubectl -n app-bird-3 get pods -o wide
+kubectl describe node | grep -A6 "Allocated resources"
+TG=$(aws elbv2 describe-target-groups --region ap-northeast-2 --query "TargetGroups[?contains(TargetGroupName,'appbird3')].TargetGroupArn" --output text); aws elbv2 describe-target-health --region ap-northeast-2 --target-group-arn $TG --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State]' --output text
+for p in $(kubectl -n app-bird-3 get pods -l app=api -o name); do echo "== $p"; kubectl -n app-bird-3 logs $p --since=10m | grep -c "jobs"; done
+```
+- 비동기 작업(0~9×10^13 개수 세기)을 걸고 결과를 조회한 명령은 붙여 넣은 기록이 없다. `POST /api/jobs`로 작업을 접수하고, 받은 `jobId`로 `GET /api/jobs/<jobId>`를 몇 초 간격으로 불러 `state`가 `done`이 될 때까지 본 것이다(같은 형식은 2026-12-06 실험 6의 명령).
+
+**결과**
+- 파드 2개 모두 한 노드에 Running, ALB 대상 2개 모두 healthy.
+- 노드 CPU 요청 합 **1410m(73%)**, 한도 합 **4(207%)**. 역산하면 노드에서 파드에 줄 수 있는 CPU는 약 1930m.
+- 비동기 계산 0~9×10^13이 약 40초에 정상 완료. 작업 상태는 DynamoDB에 있어서 조회가 어느 파드로 가도 됐다. 계산 자체는 받은 파드 메모리에서만 돈다.
+
+**판단**: c7g.large 한 대에는 앱 파드가 2개까지 들어간다. CPU 한도 합이 207%라, 두 파드가 동시에 무거운 계산을 하면 서로 나눠 써서 느려진다.
+
+### 실험 2. 클러스터 끄는 순서 실측
+**목적**: `down.sh`의 지우는 순서가 남는 자원 없이 끝나는지 손으로 확인한다.
+
+**명령**: 순서와 명령은 `runbook.md`(끄기 장, "2026-12-04 실측 순서")에 그대로 있다. 끝난 뒤 `bash services/app-bird-3/ops/check/check-keep.sh post`로 남은 자원이 0개인지 확인했다(당시 경로는 `cluster/tools/check-keep.sh`).
+
+**결과·판단**: `runbook.md` 해당 절.
+
+---
+
+## 2026-12-05
+
+환경: 노드 1대(c7g.large 스팟), 앱 파드 2개. 클러스터는 `up.sh`로 한 번에 켰다.
+
+### 실험 1~4. 가용성 실험
+**목적**: 파드 고장, 배포, 손으로 바꾸기, 노드 고장 때 서비스가 끊기는지 본다.
+
+**명령**
+- 지켜보기: 터미널 하나에서 1초마다 상태를 찍는다.
+```bash
+while true; do echo "$(date +%T) $(curl -s -o /dev/null -m 3 -w '%{http_code}' https://lab.nc2030.com/api/health)"; sleep 1; done
+```
+- 실험 1. 파드 하나 지우기
+```bash
+kubectl -n app-bird-3 get pods
+kubectl -n app-bird-3 delete pod $(kubectl -n app-bird-3 get pod -l app=api -o name | head -1 | cut -d/ -f2)
+```
+- 실험 2. 배포 흉내(아래는 그때 안내한 명령이다. 사용자가 붙여 넣은 기록은 없다)
+```bash
+kubectl -n app-bird-3 rollout restart deploy/api && kubectl -n app-bird-3 rollout status deploy/api
+```
+- 실험 3. 손으로 바꾸기(그때 안내한 명령이다. 사용자가 붙여 넣은 기록은 없다)
+```bash
+kubectl -n app-bird-3 scale deploy/api --replicas=1
+```
+- 실험 4. 노드 갑자기 종료. 실행 중인 클러스터 EC2를 모두(이때는 1대) 종료했다.
+```bash
+aws ec2 describe-instances --filters Name=tag:eks:cluster-name,Values=app-bird-3 Name=instance-state-name,Values=running --query 'Reservations[].Instances[].[InstanceId,InstanceType,InstanceLifecycle]' --output text
+date +%T; aws ec2 terminate-instances --instance-ids $(aws ec2 describe-instances --filters Name=tag:eks:cluster-name,Values=app-bird-3 Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text) --query 'TerminatingInstances[].CurrentState.Name' --output text
+kubectl get nodes -w
+kubectl get nodes -L eks.amazonaws.com/capacityType,node.kubernetes.io/instance-type; kubectl -n app-bird-3 get pods -o wide
+```
+
+**결과**
+| # | 실험 | 결과 |
+|---|---|---|
+| 1 | 파드 하나 지우기 | 계속 200. 남은 파드가 받고 새 파드가 뜸 |
+| 2 | 배포 흉내 | 계속 200. `maxSurge: 0, maxUnavailable: 1`로 하나씩 교체 |
+| 3 | 손으로 바꾸기 | ArgoCD(selfHeal)가 몇 초 안에 2개로 되돌림 |
+| 4 | 노드 갑자기 종료 | **약 2분 50초 끊김**(응답 없음 `000`) → 새 노드(같은 c7g.large 스팟) → 저절로 복구 |
+- 실험 4 시간표: 종료 13:36:25 → 끊김 13:36:38 → 새 노드 Ready 약 13:38:40 → 200 13:39:27. 파드는 옛 노드가 죽자 바로 다시 만들어져 노드를 기다렸고, 이미지가 작아(약 15MB) 새 노드에서 금방 떴다.
+
+**판단**
+- 파드 2개는 파드 고장과 배포에는 효과가 있지만, **노드가 1대면 노드 고장 때 같이 끊긴다.**
+- 실제 스팟 회수는 2분 전 예고가 있다. 실험 4는 예고 없는 가장 나쁜 경우다.
+- 다음 판단(lab-Q32): 노드 2대 + 파드를 노드마다 나눠 배치하면 노드 고장 때도 거의 안 끊긴다. lab은 1대로 두고 8단계(Karpenter)에서 정한다.
+
+---
+
+## 2026-12-06
+
+환경: 관리 노드(t4g.medium 스팟) + 앱 노드(c7g.large 스팟)로 나눈 첫날. 앱 파드 2개. 오전은 `POD_MAX_SYNC` 1, 오후는 확정값(3/1/1, CPU 요청 700m, 메모리 550Mi, `api.timeoutSec` 35 → 33) 적용 뒤.
+
+### 실험 1. 노드 분리 첫 실행 확인
+**목적**: 관리 노드와 앱 노드를 나눈 구조(`infrastructure.md` 10-11장)가 처음 켤 때 제대로 뜨는지 본다.
+
+**명령**
+```bash
+cd ~/claude01 && bash services/app-bird-3/ops/up.sh --from kubeconfig
+kubectl get pods -A -o wide --sort-by=.spec.nodeName | awk '{print $1, $2, $4, $8}' | column -t
+kubectl get nodes -L app-bird-3/pool && kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide && kubectl -n monitoring get pods -o wide && kubectl -n argocd get applications
+```
+(첫 실행은 `up.sh --pause`로 단계마다 멈추며 켰다. 그 명령의 붙여 넣은 기록은 없다.)
+
+**결과**
+| 확인 | 결과 |
+|---|---|
+| 관리자 권한 기다리기(`install.sh`, troubleshooting 17) | 바로 "✅ 관리자 권한" |
+| LBC 인증서 자동 맞춤(troubleshooting 15) | **처음으로 실제 어긋남 → 🔧 자동으로 맞추고 LBC 재시작**, 이후 lab Synced/Healthy |
+| 파드 배치 | ArgoCD 5개·LBC·external-dns는 관리 노드, api 2개는 앱 노드 |
+| CoreDNS | 2개 모두 앱 노드로 몰림(`infrastructure.md` 10-12장에서 설정 변경) |
+| 설치 중 스팟 교체 | 관리 노드가 뜬 지 약 2분 만에 새 노드가 먼저 뜨고 옛 노드는 비운 뒤 종료(잠깐 3대) → 설치 영향 없음 |
+
+### 실험 2. 관리 노드 갑자기 종료
+**목적**: 관리 노드가 사라져도 서비스가 계속되는지 본다.
+
+**명령**(그때 안내한 명령이다. 사용자가 붙여 넣은 기록은 없다)
+```bash
+while true; do echo "$(date -u +%H:%M:%S) $(curl -s -o /dev/null -w '%{http_code}' https://lab.nc2030.com/api/health)"; sleep 1; done
+id=$(aws ec2 describe-instances --filters Name=private-dns-name,Values=$(kubectl get nodes -l app-bird-3/pool=platform -o jsonpath='{.items[0].metadata.name}') --query 'Reservations[0].Instances[0].InstanceId' --output text); echo $id; aws ec2 terminate-instances --instance-ids $id
+```
+
+**결과**
+- **끊김 없이 계속 200.** 새 관리 노드는 약 1~2분 뒤 Ready, ArgoCD·LBC·external-dns 모두 다시 Running.
+- 그동안 ArgoCD 화면(port-forward)은 끊겼다가, 새 노드에서 argocd-server가 뜬 뒤 다시 연결됐다.
+- 실험 뒤 관리 노드가 한 번 더 바뀌었다(스팟 교체로 보임). 그때도 모두 저절로 복구.
+- CoreDNS가 남은 앱 노드로 몰림 → 그때 `kubectl -n kube-system rollout restart deploy/coredns`로 풀었다.
+
+**판단**: 노드 분리의 목적(관리 노드가 사라져도 서비스 정상)이 확인됐다. 비교: 2026-12-05 실험 4(노드 1대, 앱 노드 종료)는 약 2분 50초 끊김.
+
+### 실험 3. 관측 설치 확인과 1차 부하 시험(`POD_MAX_SYNC` 1)
+**목적**: kube-prometheus-stack 설치를 확인하고, 계산 1건의 시간·CPU·메모리와 동시 2개일 때를 본다.
+
+**명령**
+```bash
+# 1회씩 8번(9조 근처), 헤더와 본문 앞부분
+for i in $(seq 1 8); do b=$((9000000000000 - i)); curl -s -D - -o /tmp/body --max-time 60 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1" | grep -iE "^HTTP|^server|^x-cache|^via" | tr '\n' ' '; echo; head -c 200 /tmp/body; echo; done
+# 동시 2개 × 6회(8조 근처), 200이 아니면 헤더·본문
+for w in 1 2; do (for i in $(seq 1 6); do b=$((8000000000000 - w*1000 - i)); h=$(curl -s -D - -o /tmp/b$w --max-time 60 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1" | tr -d '\r'); c=$(echo "$h" | head -1); case "$c" in *200*) echo "$(date -u +%T) w$w #$i 200";; *) echo "$(date -u +%T) w$w #$i [$c] $(echo "$h" | grep -iE '^(server|x-cache|x-amz-cf-pop):' | tr '\n' ' ') 본문: $(head -c 150 /tmp/b$w)";; esac; done) & done; wait
+```
+- CPU·메모리는 Grafana 화면(사용자 PC에서 port-forward)으로 봤다. 명령 기록은 없다. 쓴 것은 kube-prometheus-stack 기본 대시보드의 파드 CPU·메모리 표다.
+
+**결과**
+| 항목 | 결과 |
+|---|---|
+| 1회 계산 | 약 7.3~8.2초(앱 추정 19초보다 빠름) |
+| CPU | 계산 중 파드당 약 1코어(한 스레드). Grafana 표는 5분 평균이라 0.25로 보임(75초 시험 ÷ 5분) |
+| 메모리 | 평소 3.7MiB → 계산 후 52MiB. √b에 비례(√10조 × 16바이트 ≈ 50MB) |
+| 동시 2개 | 일부 **503 busy**(0.1초 안에), `x-cache: Error from cloudfront`(원본이 준 오류) |
+
+**판단**: 503은 앱 규칙(동기 계산 파드당 1개, 넘으면 바로 503)과 ALB 분배가 겹친 결과(`infrastructure.md` 10-13장).
+
+### 실험 4. ALB 분배 방식 바꾼 뒤 재시험
+**목적**: ALB를 "처리 중 요청이 가장 적은 파드로"(`least_outstanding_requests`) 바꾸면 503이 사라지는지 본다.
+
+**명령**
+```bash
+# 설정이 ALB 대상 그룹까지 들어갔는지
+kubectl -n app-bird-3 get ingress api -o jsonpath='{.metadata.annotations.alb\.ingress\.kubernetes\.io/target-group-attributes}'; echo; for tg in $(aws elbv2 describe-target-groups --query "TargetGroups[?contains(TargetGroupName,'k8s-appbird3')].TargetGroupArn" --output text); do aws elbv2 describe-target-group-attributes --target-group-arn $tg --query "Attributes[?Key=='load_balancing.algorithm.type'].Value" --output text; done
+# 동시 2개 × 6회(7조 근처)
+for w in 1 2; do (for i in $(seq 1 6); do b=$((7000000000000 - w*1000 - i)); h=$(curl -s -D - -o /tmp/b$w --max-time 60 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1" | tr -d '\r'); c=$(echo "$h" | head -1); case "$c" in *200*) echo "$(date -u +%T) w$w #$i 200";; *) echo "$(date -u +%T) w$w #$i [$c] 본문: $(head -c 100 /tmp/b$w)";; esac; done) & done; wait
+# ALB 노드 주소(CloudShell엔 dig·nslookup 없음)
+python3 -c "import socket; print(sorted({a[4][0] for a in socket.getaddrinfo('origin-lab.nc2030.com', 443)}))"
+aws ec2 describe-network-interfaces --filters "Name=description,Values=ELB app/k8s-appbird3*" --query "NetworkInterfaces[].[AvailabilityZone,PrivateIpAddress,Association.PublicIp]" --output table
+```
+
+**결과**: 설정은 대상 그룹까지 반영됐지만 **효과 없음**. 12번 중 4번 503, 두 파드가 모두 비어 있을 첫 요청부터 503. ALB 노드는 가용 영역마다 1대(2개).
+
+**판단**: "처리 중 요청 수"는 ALB 노드마다 따로 세는 것으로 추정(증명하려면 ALB 액세스 로그). 분배 방식만으로는 "빈 파드가 있는데 503"을 못 막는다. 평균적으로 고르게 하는 효과는 있어 설정은 유지 → 파드당 동시 수를 늘리는 쪽으로 결정(lab-Q37).
+
+### 실험 5. 확정값 적용 뒤: 바로 계산 경계와 동시 4
+**목적**: 확정값(SYNC 3/JOBS 1/QUEUE 1)에서 바로 계산 한도(`api.timeoutSec`)와 동시 4개를 확인한다.
+
+**명령**
+```bash
+# 적용 확인(파드 배치, 자원·환경 변수, ArgoCD)
+kubectl get nodes -L app-bird-3/pool && kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide && kubectl -n app-bird-3 get pods -o wide && kubectl -n app-bird-3 get deploy api -o jsonpath='{.spec.template.spec.containers[0].resources}{"\n"}{.spec.template.spec.containers[0].env}{"\n"}' && kubectl -n argocd get applications
+# 경계: 20조·25조·30조
+for b in 20000000000000 25000000000000 30000000000000; do r=$(curl -s -w ' | %{http_code} %{time_total}s' --max-time 70 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1"); echo "b=$b → ${r: -40}"; done
+# 동시 4 × 4회(10조 근처)
+for w in 1 2 3 4; do (for i in $(seq 1 4); do b=$((10000000000000 - w*1000 - i)); h=$(curl -s -D - -o /tmp/b$w --max-time 70 -w '%{time_total}' "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1" | tr -d '\r'); c=$(echo "$h" | head -1); t=$(echo "$h" | tail -1); echo "$(date -u +%T) w$w #$i ${c:7:3} ${t}s"; done) & done; wait; echo 끝
+# 33으로 낮춘 뒤 25조 다시
+curl -s -w '\n%{http_code} %{time_total}s\n' "https://lab.nc2030.com/api/prime/count?a=1&b=25000000000001&v=1" | tail -c 300
+```
+- 11조·12조 동시 4 시험은 위 동시 4 명령에서 시작 값(`10000000000000`)만 바꿔 돌렸다. 그 명령의 붙여 넣은 기록은 없다.
+
+**결과**
+| 시험 | 결과 |
+|---|---|
+| 경계(35초 기준) | 20조 200 13.1초, 25조 200 15.3초, 30조 400 `too_long_for_sync` 0.06초 |
+| 33 적용 후 25조 | 400 `too_long_for_sync` 0.17초(ArgoCD가 파드 교체까지 자동 반영) |
+| 동시 4 × 4회 | **503 0건**. 약 2배(8 → 16~18초), 한 파드에 3개 몰리면 24.5초 |
+
+**판단**: 실제/예상 시간이 약 0.45라 35면 최악 약 63초 > 60 → **33으로 낮춤**(33 × 0.45 × 4 ≈ 59초).
+
+### 실험 6. 비동기 작업: 연속 접수, 큰 작업, 대기열 이어받기
+**목적**: 작업 접수의 즉시 거절(503·429)과 큰 작업 시간, 대기열 동작을 본다.
+
+**명령**
+```bash
+# 한 IP로 작업 6개 연속 접수
+for i in 1 2 3 4 5 6; do curl -s -o /tmp/j$i -w "#$i %{http_code} " -X POST https://lab.nc2030.com/api/jobs -H 'content-type: application/json' -d "{\"kind\":\"primeCount\",\"a\":\"1\",\"b\":\"$((90000000000000 - i))\",\"v\":\"1\"}"; head -c 120 /tmp/j$i; echo; done
+# 100조 작업 하나를 걸고 10초마다 상태
+J=$(curl -s -X POST https://lab.nc2030.com/api/jobs -H 'content-type: application/json' -d '{"kind":"primeCount","a":"1","b":"100000000000000","v":"1"}'); echo "$J"; ID=$(echo "$J" | sed -n 's/.*"jobId":"\([^"]*\)".*/\1/p'); for k in $(seq 1 30); do S=$(curl -s https://lab.nc2030.com/api/jobs/$ID); echo "$(date -u +%T) $(echo "$S" | grep -o '"state":"[a-z]*"') $(echo "$S" | grep -o '"durationSec":[0-9.]*') $(echo "$S" | grep -o '"count":[0-9]*')"; echo "$S" | grep -q '"state":"\(done\|failed\)"' && break; sleep 10; done
+# 앞에서 대기열로 간 작업 조회
+curl -s https://lab.nc2030.com/api/jobs/<jobId>; echo
+```
+
+**결과**
+| 시험 | 결과 |
+|---|---|
+| 작업 6개 연속 접수(한 IP) | 202 1건, 503 `busy` 2건(파드 자리 꽉 참), 429 `jobs` 3건(IP당 한도), 모두 즉시 |
+| 대기열 이어받기 | 100조 실행 중 접수된 작업이 대기 → 앞 작업이 끝나고 2초 뒤 시작 |
+| 큰 작업 시간 | 100조 41.7초, 90조 38.8초(혼자 계산) |
+| CloudFront 캐시 | 같은 b는 `Hit from cloudfront`로 0.02초, 계산 안 함 |
+
+**판단**: "받은 건 처리, 못 받는 건 즉시 거절"을 충족한다. `job.maxSeconds` 300 대비 여유가 크다(최악 4배여도 약 170초). 한 IP로는 작업 자리 4개를 다 채우는 시험을 할 수 없다.
+
+### 실험 7. 작업 중 파드 교체(drain 시험)
+**목적**: 배포(파드 교체) 때 실행 중인 작업이 끝까지 처리되는지 본다.
+
+**명령**
+```bash
+J=$(curl -s -X POST https://lab.nc2030.com/api/jobs -H 'content-type: application/json' -d '{"kind":"primeCount","a":"1","b":"99000000000000","v":"1"}'); echo "$J"; ID=$(echo "$J" | sed -n 's/.*"jobId":"\([^"]*\)".*/\1/p'); echo "ID=$ID"
+sleep 10; kubectl rollout restart deploy/api -n app-bird-3
+for k in $(seq 1 12); do echo "$(date -u +%T) $(curl -s https://lab.nc2030.com/api/jobs/$ID | grep -o '"state":"[a-z]*"\|"durationSec":[0-9.]*\|"code":"[a-z_]*"' | tr '\n' ' ') | $(kubectl get pods -n app-bird-3 --no-headers | awk '{print $1":"$3}' | tr '\n' ' ')"; sleep 10; done
+```
+
+**결과**: 99조 작업 실행 중 교체 → 종료 중인 파드가 작업을 끝까지 마치고(41.5초 `done`) 사라짐. 새 파드는 노드 자리가 없어 그동안 Pending.
+
+**판단**: 배포 때 실행 중인 작업은 보호된다. 교체 중 약 30초는 받는 파드가 1개(처리 능력 절반) → 노드 추가(8단계)로 해결. "대기 작업 즉시 취소"는 한 IP로 재현할 수 없어 미확인.
+
+### 실험 8. 간헐적 502 조사(lab-Q38)
+**목적**: 동시 4 시험(11조)에서 16건 중 5건 나온 502의 원인 구간을 좁힌다.
+
+**명령**
+```bash
+# 파드 재시작·OOM·로그 확인(처음엔 네임스페이스를 app-bird-3-lab으로 잘못 써서 결과가 없었고, 아래처럼 다시 했다)
+kubectl get pods -n app-bird-3 -o wide
+kubectl describe pods -n app-bird-3 -l app=api | grep -iE "restart|last state|reason|oom|liveness|readiness|exit code"
+kubectl logs -n app-bird-3 -l app=api --since=15m --prefix --previous 2>/dev/null | tail -20; kubectl logs -n app-bird-3 -l app=api --since=15m --prefix | tail -40
+# ALB 쪽 오류 지표(최근 30분 합)
+LB=$(aws elbv2 describe-load-balancers --query "LoadBalancers[?contains(LoadBalancerName,'app-bird-3') || contains(LoadBalancerName,'k8s')].LoadBalancerArn" --output text | head -1 | sed 's#.*:loadbalancer/##'); for m in HTTPCode_ELB_502_Count TargetConnectionErrorCount HTTPCode_Target_5XX_Count; do echo "$m: $(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name $m --dimensions Name=LoadBalancer,Value=$LB --start-time $(date -u -d '-30 min' +%FT%TZ) --end-time $(date -u +%FT%TZ) --period 1800 --statistics Sum --query 'Datapoints[0].Sum' --output text)"; done
+# 남겨 둔 응답 헤더의 x-cache
+for f in /tmp/h?-?; do echo "$f $(head -1 $f | tr -d '\r') $(grep -i '^x-cache' $f | tr -d '\r')"; done
+# 재시험: 동시 4 × 4회(13조), 502면 헤더·본문
+for w in 1 2 3 4; do (for i in $(seq 1 4); do b=$((13000000000000 - w*1000 - i)); curl -s -D /tmp/h$w-$i -o /tmp/b$w-$i --max-time 70 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1"; c=$(head -1 /tmp/h$w-$i | cut -d' ' -f2); echo "$(date -u +%T) w$w #$i $c"; if [ "$c" = 502 ]; then grep -iE "^server|^x-cache|^x-amz-cf" /tmp/h$w-$i; head -c 300 /tmp/b$w-$i; echo; fi; done) & done; wait; echo 끝
+# 75초 쉰 뒤 동시 4 × 2회(14조)
+sleep 75; for w in 1 2 3 4; do (for i in $(seq 1 2); do b=$((14000000000000 - w*1000 - i)); curl -s -D /tmp/h$w-$i -o /tmp/b$w-$i --max-time 70 "https://lab.nc2030.com/api/prime/count?a=1&b=$b&v=1"; c=$(head -1 /tmp/h$w-$i | cut -d' ' -f2); echo "$(date -u +%T) w$w #$i $c"; if [ "$c" = 502 ]; then grep -iE "^server|^x-cache|^x-amz-cf" /tmp/h$w-$i; head -c 300 /tmp/b$w-$i; echo; fi; done) & done; wait; echo 끝
+```
+- 처음 502가 난 11조 동시 4 시험은 실험 5의 동시 4 명령에서 시작 값만 바꾼 것이다(붙여 넣은 기록 없음).
+
+**결과**
+- 11조: 16건 중 5건 502, 0.3초 만에 실패. 앱 로그 없음, 파드 재시작 0, ALB의 `HTTPCode_ELB_502`·`TargetConnectionErrorCount`·`Target_5XX` 모두 없음.
+- 12조 재시험 0건, 13조 재시험 0건. 4번 중 약 1분 쉰 뒤 시작한 1번(12:01)에서만 났다.
+- 75초 쉰 뒤 시험(14조) 8건 모두 200, 재현 안 됨.
+
+**판단**: CloudFront↔ALB 구간에서 간헐적으로 난다(ALB와 파드에는 흔적이 없음). 추정은 "쉬는 동안 닫힌 연결 재사용"이지만 재현되지 않았다. 원인 미확정(lab-Q38, 2026-12-08 실험 6에서 재시험).
+
+### 실험 9. 화면 설정 시차와 화면 안전장치
+**목적**: lab 화면에서 나온 오류(바로 계산 400)의 원인을 찾고, 고친 화면 코드를 확인한다.
+
+**명령**: 기록 없음. 브라우저로 `https://lab.nc2030.com/config.json`을 열어 `timeoutSec` 값을 보고, 화면에서 25조 개수 세기를 실행해 본 것이다. 화면 배포는 GitHub Actions의 lab 화면 워크플로를 수동 실행했다.
+
+**결과**
+- 화면 `config.json`이 `timeoutSec` **50** 그대로였다. 화면 CI의 자동 배포가 꺼져 있어(`vars.LAB_FRONTEND_AUTO`) 설정을 바꿔도 화면은 배포되지 않았다(skipped). 그래서 화면은 예상 33~50초짜리를 바로 계산으로 보내고 서버는 400으로 거절했다.
+- 수동 실행으로 33 반영. 그리고 `primeRun.ts`에 "서버가 `too_long_for_sync`로 거절하면 자동으로 비동기 작업으로 다시 보냄"을 넣어 배포 → 25조가 "서버(비동기)" 20.3초에 결과(계산 약 15초 + 5초 조회 간격).
+
+**판단**: 설정(`build/config`)을 바꾸면 화면 배포도 수동으로 실행해야 한다(lab-Q39).
 
 ---
 
