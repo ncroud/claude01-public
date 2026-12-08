@@ -1,0 +1,7 @@
+# 플랫폼 부품: Alloy (7단계 관측 2차: 로그 수집 → Loki, ApplicationSet platform이 읽음)
+# 사용자 2026-12-08: 모든 네임스페이스 + 쿠버네티스 이벤트.
+name: alloy
+namespace: monitoring
+chart: alloy
+repoURL: https://grafana.github.io/helm-charts
+version: 1.16.0         # 2026-12-08 최신(Alloy v1.22.0)

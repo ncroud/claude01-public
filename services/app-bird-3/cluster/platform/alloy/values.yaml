@@ -1,0 +1,66 @@
+# Alloy 차트 값(infra 6장 "로그").
+# 형태: 관리 노드에 Deployment 1개. 파드 로그는 쿠버네티스 API로 읽는다(loki.source.kubernetes).
+#   DaemonSet(노드마다, /var/log/pods 읽기) 대신 고른 이유: 노드 2~3대·로그 적음 → 파드 1개로 충분,
+#   앱 노드 자원을 쓰지 않음, hostPath 권한 불필요, 이벤트 수집(한 곳에서만 해야 중복 없음)도 같은 파드에서.
+#   노드·로그가 크게 늘면(8단계 Karpenter) DaemonSet + 파일 읽기로 바꾼다(열린 결말).
+controller:
+  type: deployment
+  replicas: 1
+  nodeSelector: { app-bird-3/pool: platform }
+
+alloy:
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  mounts:
+    varlog: false
+    dockercontainers: false
+  configMap:
+    content: |
+      // 모든 네임스페이스의 파드 → 라벨(namespace, pod, container, app, node) → Loki
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+          regex         = "^;*([^;]+)(;.*)?$"
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          target_label  = "node"
+        }
+      }
+
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      // 쿠버네티스 이벤트(파드 재시작·Pending·스케줄 실패 등). 이 파드 1개에서만 모아 중복 없음
+      loki.source.kubernetes_events "events" {
+        job_name   = "kubernetes-events"
+        log_format = "logfmt"
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

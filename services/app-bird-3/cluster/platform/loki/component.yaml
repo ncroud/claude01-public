@@ -1,0 +1,7 @@
+# 플랫폼 부품: Loki (7단계 관측 2차: 로그, ApplicationSet platform이 읽음)
+# 단일 파드(SingleBinary) + S3 저장(버킷·역할은 base, Pod Identity 연결은 cluster 스택). 사용자 2026-12-08 확정.
+name: loki
+namespace: monitoring
+chart: loki
+repoURL: https://grafana.github.io/helm-charts
+version: 7.7.0          # 2026-12-08 최신(Loki 3.6.20)

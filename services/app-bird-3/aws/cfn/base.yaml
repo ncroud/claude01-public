@@ -562,6 +562,80 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
+  # --- 로그 저장소(7단계 관측 2차, 사용자 2026-12-08). 클러스터를 꺼도 남음 ---
+  # Loki가 조각·색인을 쓴다. Loki 보관 7일(compactor가 지움), 수명 주기 14일은 안전장치.
+  # 노드 → S3는 게이트웨이 엔드포인트(S3Endpoint)로 나가 전송비 없음.
+  LokiBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: <LOKI_BUCKET>    # cluster/platform/loki/values.yaml과 같은 이름
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-14d
+            Status: Enabled
+            ExpirationInDays: 14
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+            NoncurrentVersionExpiration: { NoncurrentDays: 1 }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  LokiBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LokiBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt LokiBucket.Arn, !Sub "${LokiBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  LokiRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: app-bird-3-loki
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EksPodIdentity
+            Effect: Allow
+            Principal: { Service: pods.eks.amazonaws.com }
+            Action: [sts:AssumeRole, sts:TagSession]
+      Policies:
+        - PolicyName: app-bird-3-loki
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: LokiBucketList
+                Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt LokiBucket.Arn
+              - Sid: LokiBucketObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${LokiBucket.Arn}/*"
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
   # --- 노드 실행 템플릿(lab-Q22 태그, 보안 검토 IMDSv2·홉 1) ---
   NodeLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
@@ -604,6 +678,11 @@ Outputs:
   ExternalDnsRoleArn:
     Value: !GetAtt ExternalDnsRole.Arn
     Export: { Name: app-bird-3-external-dns-role }
+  LokiRoleArn:
+    Value: !GetAtt LokiRole.Arn
+    Export: { Name: app-bird-3-loki-role }
+  LokiBucketName:
+    Value: !Ref LokiBucket
   NodeLaunchTemplateId:
     Value: !Ref NodeLaunchTemplate
     Export: { Name: app-bird-3-node-lt }

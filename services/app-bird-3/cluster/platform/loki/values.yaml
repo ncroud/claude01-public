@@ -1,0 +1,69 @@
+# Loki 차트 값(infra 6장 "로그"). 사용자 2026-12-08: Loki 보관 7일, S3 수명 주기 14일(안전장치), 4GB 관리 노드로 먼저.
+# 차트 기본값 함정: memcached 캐시(GB 단위 메모리 요청)·gateway·canary·여러 부품 → 모두 끄고 SingleBinary 1개.
+deploymentMode: SingleBinary
+fullnameOverride: loki
+
+loki:
+  auth_enabled: false            # 테넌트 하나(클러스터 안에서만 접근)
+  commonConfig:
+    replication_factor: 1
+  schemaConfig:
+    configs:
+      - from: "2026-12-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index: { prefix: index_, period: 24h }
+  storage:
+    type: s3
+    bucketNames:
+      chunks: <LOKI_BUCKET>    # base 스택 LokiBucket과 같은 이름(버킷 이름은 전역이라 무작위 꼬리, 비밀 아님)
+      ruler: <LOKI_BUCKET>
+      admin: <LOKI_BUCKET>
+    s3:
+      region: ap-northeast-2     # 자격 증명은 Pod Identity(키 없음). S3 게이트웨이 엔드포인트로 나감
+  limits_config:
+    retention_period: 168h       # 7일. compactor가 지움(S3 수명 주기 14일은 안전장치)
+    reject_old_samples: true
+    reject_old_samples_max_age: 168h
+    allow_structured_metadata: true
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+  pattern_ingester: { enabled: false }
+  ruler: { enable_api: false }
+
+singleBinary:
+  replicas: 1
+  nodeSelector: { app-bird-3/pool: platform }
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  persistence:
+    enabled: false               # WAL은 emptyDir: 관리 노드(스팟 1대)가 바뀌면 S3에 아직 안 올린 몇 분치는 잃음(Prometheus와 같은 판단)
+  extraVolumes:
+    - name: data
+      emptyDir: { sizeLimit: 2Gi }
+  extraVolumeMounts:
+    - name: data
+      mountPath: /var/loki
+
+serviceAccount:
+  create: true
+  name: loki                     # Pod Identity 연결(monitoring/loki)과 같은 이름
+
+# 여러 부품 모드·부가 기능 끔
+backend: { replicas: 0 }
+read: { replicas: 0 }
+write: { replicas: 0 }
+gateway: { enabled: false }
+chunksCache: { enabled: false }
+resultsCache: { enabled: false }
+lokiCanary: { enabled: false }
+test: { enabled: false }
+minio: { enabled: false }
+monitoring:
+  selfMonitoring: { enabled: false }
+  lokiCanary: { enabled: false }
+sidecar:
+  rules: { enabled: false }      # 규칙(ruler) 안 씀

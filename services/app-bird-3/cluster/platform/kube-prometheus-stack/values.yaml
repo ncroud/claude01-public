@@ -59,3 +59,10 @@ grafana:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { memory: 384Mi }
+  additionalDataSources:         # 로그(platform/loki). 사용자 2026-12-08
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData: { maxLines: 1000 }
