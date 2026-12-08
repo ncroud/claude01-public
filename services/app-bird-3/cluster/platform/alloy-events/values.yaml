@@ -1,0 +1,23 @@
+# 쿠버네티스 이벤트(파드 재시작·Pending·스케줄 실패 등) 수집. 사용자 2026-12-08.
+controller:
+  type: deployment
+  replicas: 1
+  nodeSelector: { app-bird-3/pool: platform }
+
+alloy:
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits: { memory: 128Mi }
+  configMap:
+    content: |
+      loki.source.kubernetes_events "events" {
+        job_name   = "kubernetes-events"
+        log_format = "logfmt"
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

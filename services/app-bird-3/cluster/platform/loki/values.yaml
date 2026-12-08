@@ -30,6 +30,12 @@ loki:
   compactor:
     retention_enabled: true
     delete_request_store: s3
+  ingester:
+    # S3에 더 자주 올린다(사용자 2026-12-08): 관리 노드(스팟 1대)가 사라질 때 잃는 양을 몇 분치로 줄인다.
+    # 기본값(조각을 최대 1~2시간 모음)보다 S3 요청이 늘지만 월 몇십 원 수준.
+    chunk_idle_period: 5m        # 5분간 새 줄이 없는 흐름은 올림
+    max_chunk_age: 15m           # 계속 쓰이는 흐름도 15분마다 올림
+    chunk_retain_period: 30s
   pattern_ingester: { enabled: false }
   ruler: { enable_api: false }
 

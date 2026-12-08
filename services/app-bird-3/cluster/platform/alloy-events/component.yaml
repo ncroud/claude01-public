@@ -1,0 +1,7 @@
+# 플랫폼 부품: alloy-events (쿠버네티스 이벤트 → Loki, ApplicationSet platform이 읽음)
+# 이벤트는 클러스터 하나에 한 곳에서만 모아야 중복이 없어서, 노드마다 도는 alloy와 따로 파드 1개.
+name: alloy-events
+namespace: monitoring
+chart: alloy
+repoURL: https://grafana.github.io/helm-charts
+version: 1.16.0         # alloy와 같은 버전으로 맞춘다

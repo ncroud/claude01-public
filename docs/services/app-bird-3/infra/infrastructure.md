@@ -261,7 +261,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 종류 | 도구 | 저장 | 클러스터를 끄면 |
 |---|---|---|---|
 | 메트릭 | Prometheus(kube-prometheus-stack: operator·node-exporter·kube-state-metrics, Alertmanager 끔) | 노드 디스크(emptyDir, 2일·4GB) → 나중에 Thanos로 S3 | 사라짐(켜 있는 동안만 본다). 길게 남기려면 나중에 S3(Thanos·Mimir) 또는 관리형 Prometheus로 보내기 |
-| 로그 | Alloy(관리 노드 1개, API로 읽음) → Loki(SingleBinary) | S3(7일, 수명 주기 14일) | 남음 |
+| 로그 | Alloy(노드마다, 파일로 읽음) + alloy-events(이벤트, 1개) → Loki(SingleBinary 1개) | S3(7일, 수명 주기 14일) | 남음 |
 | 트레이스 | (나중) 앱 OpenTelemetry → Tempo | S3 | 남음. 앱 코드 작업이라 앱 지표(lab-Q24)와 같이 |
 | 화면 | Grafana(+ CloudWatch 데이터 소스) | 대시보드는 저장소 파일 | 다시 켜도 같음 |
 **진행(사용자 2026-12-06)** — 메트릭 S3 보관 방법을 비교(차트를 받아 확인)하고 **4번 안(단계적)부터** 하기로 함.
@@ -280,15 +280,15 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 보관 | Loki 7일(compactor 삭제), S3 수명 주기 14일(안전장치) | 실습 로그는 짧게, 비용·삭제 누락 대비 |
 | 범위 | 모든 네임스페이스 + 쿠버네티스 이벤트(재시작·Pending·스케줄 실패) | 로그가 적어 거르는 이득보다 빠뜨리는 손해가 큼 |
 | 관리 노드 | t4g.medium(4GB) 그대로 먼저, 부족하면 키움 | 아래 "메모리 계산" |
-| Loki 형태 | SingleBinary 1개, 스키마 v13(TSDB), WAL emptyDir | 차트 기본의 memcached 캐시(GB 단위 요청)·gateway·canary·여러 부품은 끔 |
-| Alloy 형태 | **Deployment 1개**(관리 노드), 파드 로그를 쿠버네티스 API로 읽음 | 설계 대화의 DaemonSet 대신: 노드 2~3대·로그 적음, 앱 노드 자원 안 씀, hostPath 불필요, 이벤트는 한 곳에서만 모아야 중복 없음. 노드·로그가 크게 늘면(8단계) DaemonSet + 파일 읽기로(열린 결말) |
+| Loki 형태 | SingleBinary 1개, 스키마 v13(TSDB), WAL emptyDir | 차트 기본의 memcached 캐시(GB 단위 요청)·gateway·canary·여러 부품은 끔. **S3에 자주 올림**: `chunk_idle_period` 5m, `max_chunk_age` 15m(기본은 1~2시간 모음) → 관리 노드가 사라져도 잃는 건 몇 분치. Loki는 1개 유지(사용자 2026-12-08): 관리 노드가 1대라 2개를 둬도 노드가 사라지면 함께 죽음. 관리 노드 2대(다른 가용 영역)가 되면 2개 검토(열린 결말) |
+| Alloy 형태 | **노드마다 DaemonSet**(자기 노드 `/var/log/pods` 파일 읽기) + **alloy-events Deployment 1개**(이벤트) | 사용자 2026-12-08. 처음 안(관리 노드 1개가 API로 모든 파드 읽기)보다 API 서버 부담 없음, 짧게 산 파드 로그도 덜 놓침, 노드가 늘어도 그대로. 대가: 노드마다 메모리 약 64Mi(+리로더 약 50Mi). 이벤트는 한 곳에서만 모아야 중복이 없어 따로 1개 |
 | 라벨 | namespace, pod, container, app, node(+ 이벤트 job) | 라벨이 많으면 Loki가 느려짐. `request_id`는 본문 검색 |
 | 저장 권한 | S3 `app-bird-3-loki-…`(base, Retain, 공개 차단·암호화·HTTPS 강제), 역할 `app-bird-3-loki`(base, 이 버킷만), Pod Identity `monitoring/loki`(cluster) | 키 없음. 노드 → S3는 게이트웨이 엔드포인트(전송비 없음) |
 | 비용 | S3 저장·요청 월 몇십 원 수준 | 로그 양 적음 |
 
-메모리 계산(관리 노드, 설정 기준): 기존 예약 약 950Mi(Prometheus 400, Grafana 128, LB Controller 128, CoreDNS 70, 나머지) + Loki 256Mi + Alloy 96Mi(+리로더 50Mi) ≈ 1.35GiB / 쓸 수 있는 약 3.3GiB. 단 **ArgoCD는 예약 0인데 실제 500~900Mi 추정** → 실제 사용 2~2.7GiB까지 가능. 켤 때 `kubectl top`으로 재고, 2GiB를 넘으면 `m7g.large`. ArgoCD에도 예약값을 넣는 것을 검토(열린 결말).
+메모리 계산(관리 노드, 설정 기준): 기존 예약 약 950Mi(Prometheus 400, Grafana 128, LB Controller 128, CoreDNS 70, 나머지) + Loki 256Mi + Alloy 64Mi + alloy-events 48Mi(+리로더 각 약 50Mi) ≈ 1.4GiB. 앱 노드에도 Alloy 약 114Mi(앱 파드 2개 1.1GiB와 함께 들어감) / 쓸 수 있는 약 3.3GiB. 단 **ArgoCD는 예약 0인데 실제 500~900Mi 추정** → 실제 사용 2~2.7GiB까지 가능. 켤 때 `kubectl top`으로 재고, 2GiB를 넘으면 `m7g.large`. ArgoCD에도 예약값을 넣는 것을 검토(열린 결말).
 
-적용 순서(AWS 반영은 사용자 허락 후): ① `lab-base` 스택 업데이트(버킷·역할 추가) ② 클러스터 켤 때 `lab-cluster`가 Pod Identity 연결 ③ 메인 병합 → ArgoCD가 `platform-loki`·`platform-alloy` 생성, Grafana에 Loki 데이터 소스. 확인: Grafana Explore `{namespace="app-bird-3"}`, `{job="kubernetes-events"}`, S3에 조각 파일, **껐다 켠 뒤에도 이전 로그 조회**.
+적용 순서(AWS 반영은 사용자 허락 후): ① `lab-base` 스택 업데이트(버킷·역할 추가) ② 클러스터 켤 때 `lab-cluster`가 Pod Identity 연결 ③ 메인 병합 → ArgoCD가 `platform-loki`·`platform-alloy` 생성, Grafana에 Loki 데이터 소스. 확인: Grafana Explore `{namespace="app-bird-3"}`(앱 노드 Alloy), `{namespace="argocd"}`(관리 노드 Alloy), `{job="kubernetes-events"}`, S3에 조각 파일, **껐다 켠 뒤에도 이전 로그 조회**.
 - Alloy는 메트릭·로그·트레이스를 모두 모을 수 있다(트레이스는 앱이 OTLP로 보내야 함, Beyla(eBPF)는 앱 수정 없이 HTTP 지표 — lab-Q24 후보). 노드마다 둘 때 클러스터에 하나뿐인 대상은 클러스터링으로 나눠 긁는다.
 - 직접 운영(관리형 Grafana는 사용자당 월 9달러라 제외). 알림(Alertmanager)은 처음엔 끄고 화면부터.
 - 자리: 관리 노드(`pool=platform`)에 올린다(10-11장). 메모리 약 1.1~1.5GB 추가.
