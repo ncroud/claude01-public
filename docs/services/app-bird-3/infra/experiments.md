@@ -591,7 +591,14 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - **한계**: 이 결과는 OS가 종료 절차를 밟는 경우(`terminate-instances`, 스팟 회수)다. 전원이 갑자기 나가거나 커널이 멈추는 하드웨어 장애는 종료 절차가 없어, Loki가 아직 S3에 안 올린 부분(최대 약 20분)이 사라질 수 있다는 설계상 한계가 그대로다. EC2에서 일부러 만들기 어렵다.
 - HPA는 metrics-server가 없는 동안 값을 모르면 파드 수를 그대로 둔다 → 관리 노드 장애가 앱 파드 수를 흔들지 않는다.
 
+### 실험 12. 클러스터 끄기(Loki·KEDA가 올라간 뒤 첫 끄기)
+- 목적: 새로 넣은 Loki 버킷·역할이 끄기 뒤에도 남는지, 남을 위험 자원이 0인지 확인.
+- 명령: 끄기 전 MARKER 파드 다시 만들기(마지막 #2, 12:33:48 UTC) → CloudShell에서 `cd ~/claude01 && bash services/app-bird-3/ops/down.sh`
+- 결과: ApplicationSet 삭제 → ALB 1개 → 0개, 원본 DNS 레코드 정리, cluster 스택 삭제(약 10~15분). `check-keep post` 모두 통과: loki 역할·Loki 버킷 ✅ 유지, EKS·EC2·ALB·LBC 보안 그룹·EBS·EIP·DNS 0개.
+- 판단: 끄기 순서 정상, 비용 0. 다음 켤 때 Loki에서 MARKER #2(12:33:48)까지 보이는지 확인(끄기 직전 로그 보존 확인).
+
 ### 이 날의 설정 변경(실험 근거로 반영)
 - metrics-server 추가(실험 1).
 - KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합 뒤 클러스터에 적용(실험 9).
 - `check-keep.sh`에 Loki 역할·로그 버킷 점검 추가.
+- 예고 없는 노드 소실 원인·대비 정리(`infrastructure.md` 6장, lab-Q42).
