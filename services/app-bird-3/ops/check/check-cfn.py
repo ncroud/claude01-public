@@ -9,6 +9,8 @@ pairs = [  # (템플릿, 논리 ID, 키, json 파일)
     ("base.yaml", "LbcRole", "policy", "pod-lbc-policy.json"),
     ("base.yaml", "ExternalDnsRole", "trust", "pod-lab-trust.json"),
     ("base.yaml", "ExternalDnsRole", "policy", "pod-external-dns-policy.json"),  # 영역 Resource는 매개변수라 비교에서 뺀다
+    ("base.yaml", "KarpenterRole", "trust", "pod-lab-trust.json"),
+    ("base.yaml", "KarpenterRole", "policy", "pod-karpenter-policy.json"),  # 공식 1.15.4 정책(SQS 뺌), ${...}는 CloudFormation !Sub
     ("app.yaml", "PodRole", "trust", "pod-lab-trust.json"),
     # 앱 역할 권한은 app.yaml이 테이블 이름으로 만든다(앱마다 다름). iam/pod-lab-policy.json은 손 절차용 기록
 ]

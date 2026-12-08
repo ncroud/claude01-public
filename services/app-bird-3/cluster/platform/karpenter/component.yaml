@@ -1,0 +1,10 @@
+# 플랫폼 부품: Karpenter (ApplicationSet platform이 읽음, 8단계 lab-D033)
+# 대기(Pending) 앱 파드를 보고 앱 노드(EC2 스팟)를 띄우고, 비면 지운다. KEDA가 파드를 늘리면 Karpenter가 자리를 만든다.
+# 규칙(NodePool·EC2NodeClass)은 manifests/nodepool.yaml(config.py gen이 settings.yaml에서 만듦). 권한은 base 스택 KarpenterRole(Pod Identity).
+# 스팟 중단 알림(SQS·EventBridge)은 쓰지 않는다(lab-D033 A안): 중단 예고는 aws-node-termination-handler가 drain → 대기 파드 → Karpenter가 새 노드.
+name: karpenter
+namespace: karpenter
+chart: karpenter
+repoURL: public.ecr.aws/karpenter     # OCI 차트 저장소(argocd/install.sh가 저장소 등록, enableOCI)
+version: 1.15.4         # 2026-12-08 최신
+manifests: true         # manifests/ 폴더도 같은 Application으로 배포(appset-platform.yaml)

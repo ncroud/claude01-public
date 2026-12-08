@@ -1,6 +1,8 @@
 # 플랫폼 부품 자동 등록(lab-D021): cluster/platform/<부품>/component.yaml 이 있으면 Application platform-<부품>을 만든다.
 #   component.yaml: name, namespace, chart, repoURL(차트 저장소), version(고정). 값은 같은 폴더의 values.yaml.
 #   부품이 아직 없으면 아무것도 만들지 않는다(5단계에서 LB Controller·external-dns 추가).
+#   component.yaml에 manifests: true가 있으면 같은 폴더의 manifests/(일반 매니페스트)도 같은 Application으로 배포한다
+#   (Karpenter NodePool·EC2NodeClass, lab-D033). 키가 없으면 차트만(templatePatch가 sources 목록을 통째로 바꿈).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -15,6 +17,26 @@ spec:
         revision: main
         files:
           - path: services/app-bird-3/cluster/platform/*/component.yaml
+  templatePatch: |
+    {{- if hasKey . "manifests" }}
+    spec:
+      sources:
+        - repoURL: '{{ .repoURL }}'
+          chart: '{{ .chart }}'
+          targetRevision: '{{ .version }}'
+          helm:
+            releaseName: '{{ .name }}'
+            valueFiles:
+              - '$values/{{ .path.path }}/values.yaml'
+        - repoURL: git@github.com:ncroud/claude01.git
+          targetRevision: main
+          ref: values
+        - repoURL: git@github.com:ncroud/claude01.git
+          targetRevision: main
+          path: '{{ .path.path }}/manifests'
+    {{- else }}
+    {}
+    {{- end }}
   template:
     metadata:
       name: 'platform-{{ .name }}'

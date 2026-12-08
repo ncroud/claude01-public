@@ -15,6 +15,20 @@ step_alb() {
   for i in $(seq 1 30); do n=$(alb_count); echo "   ALB ${n}개"; [[ $n == 0 ]] && return; sleep 10; done
   die "ALB가 5분 넘게 남음 → 스택을 지우지 않고 멈춤(LBC 로그: kubectl -n kube-system logs deploy/aws-load-balancer-controller)"
 }
+step_karpenter() {   # Karpenter가 띄운 앱 노드를 스택보다 먼저 지운다(lab-D011, D033). 스택을 먼저 지우면 컨트롤러가 사라져 EC2가 남는다
+  cluster_exists || { echo "   클러스터 없음"; return; }
+  aws eks update-kubeconfig --name $NAME >/dev/null
+  kubectl get crd nodeclaims.karpenter.sh >/dev/null 2>&1 || { echo "   Karpenter 없음"; return; }
+  # 앱이 이미 지워져 대기 파드가 없으므로 다시 띄우지 않는다. nodeclaim을 지우면 Karpenter가 drain → EC2 종료
+  kubectl delete nodeclaims --all --timeout=300s || die "nodeclaim 삭제 실패(kubectl -n karpenter logs deploy/karpenter)"
+  local i n
+  for i in $(seq 1 30); do
+    n=$(aws ec2 describe-instances --filters Name=tag:karpenter.sh/discovery,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,shutting-down \
+      --query 'length(Reservations[].Instances[])' --output text)
+    echo "   Karpenter EC2 ${n}개"; [[ $n == 0 ]] && return; sleep 10
+  done
+  die "Karpenter EC2가 5분 넘게 남음 → 스택을 지우지 않고 멈춤(kubectl -n karpenter logs deploy/karpenter)"
+}
 step_dns() {   # 화면 있는 앱의 원본 레코드(external-dns가 지움). 남아도 비용은 없다
   local a o z i r
   for a in $(cfg apps); do
@@ -41,6 +55,7 @@ echo "app-bird-3 끄기"
 run_steps \
   "apps|앱 ApplicationSet 삭제 → Ingress·ALB 정리 시작" \
   "alb|ALB 0개까지 기다림(남으면 멈춤)" \
+  "karpenter|Karpenter 앱 노드 0개까지(남으면 멈춤)" \
   "dns|앱별 원본 레코드 정리 확인" \
   "cluster|cluster 스택 삭제(EKS·노드그룹·Pod Identity)" \
   "check|끄기 뒤 점검(check-keep post)"

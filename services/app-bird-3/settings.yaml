@@ -28,6 +28,10 @@ cluster:
   platformNodes:                 # 관리 노드(노드그룹 app-bird-3-platform, 라벨 app-bird-3/pool=platform, 사용자 2026-12-06)
     types: [t4g.medium, m7g.medium, m6g.medium]   # ArgoCD·LBC·external-dns·관측 도구: CPU 적게·메모리 많이. arm64, 같은 크기(메모리 4GB)
     desired: 1                   # 용량 방식은 capacity를 따름. 사라져도 ALB·앱은 계속 동작(CoreDNS는 두 노드에 나눠 둠)
+  karpenter:                     # 8단계(lab-D033): 기존 앱 노드그룹(nodeDesired)은 그대로, 넘치는 파드만큼 Karpenter가 앱 노드를 더 띄움
+    nodeTypes: null              # null: cluster.nodeTypes를 따름(같은 크기 → 파드 수 계산이 같음). 용량 방식(스팟)은 cluster.capacity를 따름
+    cpuLimit: 4                  # Karpenter가 띄운 노드의 CPU 합계 상한(코어, 비용 보호). large(2코어)면 최대 2대 → 앱 파드 2+4=6(KEDA 최대와 같음)
+    emptyAfter: 5m               # 빈 노드를 지우기까지 기다림(KEDA 줄이기는 10분 대기 뒤 5분에 1개)
   operator: lab                  # kubectl 관리자 권한을 줄 IAM 사용자
   deployRole: null               # GitHub Actions 배포 역할 이름(lab-D029). null이면 접근 항목 없음
   networkPolicy: false           # 파드 간 접근 기본 차단(같은 앱·ALB·allowFrom만). 2026-12-05 사용자: 일단 끔(정책 파일은 생성되지만 적용 안 됨)

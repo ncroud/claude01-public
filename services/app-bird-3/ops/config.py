@@ -12,7 +12,7 @@ up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
   python3 config.py zones                    # base 스택 DnsZoneIds: 모든 앱 호스팅 영역(쉼표)
   python3 config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 config.py describe <앱>            # 이 앱의 구성 표
-  python3 config.py gen                      # 앱마다 생성 파일 갱신: README.md "구성" 칸, base/05-networkpolicy.yaml
+  python3 config.py gen                      # 생성 파일 갱신: 앱 README.md "구성" 칸, base/05-networkpolicy.yaml, platform/karpenter/manifests/nodepool.yaml
   python3 config.py check                    # 형식 검사 + README 최신 + external-dns 일치 + 값 복사본 일치(lab-D032)(CI·up.sh 첫 단계)"""
 import copy, pathlib, re, sys
 import yaml
@@ -45,6 +45,7 @@ def merge(base: dict, over: dict) -> dict:
 
 
 NETPOL = "05-networkpolicy.yaml"
+KARP = SVC / "cluster" / "platform" / "karpenter" / "manifests" / "nodepool.yaml"
 
 
 def netpol(pf: dict, n: str, a: dict, apps_all: dict) -> str:
@@ -70,6 +71,42 @@ def netpol_ok(pf: dict, n: str, a: dict, apps_all: dict, write=False) -> bool:
     new = netpol(pf, n, a, apps_all)
     old = f.read_text() if f.exists() else ""
     if write and new != old: f.write_text(new)
+    return new == old
+
+
+def karp(pf: dict) -> str:
+    """Karpenter 앱 노드 규칙(lab-D033): EC2NodeClass(EC2를 어떻게) + NodePool(어떤 노드를 얼마까지)."""
+    n, k = pf["name"], pf["cluster"]["karpenter"]
+    types = k.get("nodeTypes") or pf["cluster"]["nodeTypes"]
+    cap = {"SPOT": "spot", "ON_DEMAND": "on-demand"}[pf["cluster"]["capacity"]]
+    tags = {**pf["tags"], "karpenter.sh/discovery": n}   # check-keep의 "Karpenter EC2 0개"가 이 태그로 찾음
+    skip = "    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # CRD는 같은 Application의 차트가 만듦"
+    return "\n".join([
+        "# 자동 생성(ops/config.py gen). 손으로 고치지 않는다: settings.yaml cluster.karpenter·nodeTypes·capacity·tags에서 만든다.",
+        "# Karpenter 컨트롤러(파드)가 읽는 규칙. 대기(Pending) 앱 파드가 있으면 이 범위 안에서 앱 노드를 띄우고, 비면 지운다.",
+        "apiVersion: karpenter.k8s.aws/v1", "kind: EC2NodeClass", "metadata:", "  name: app", "  annotations:", skip, "spec:",
+        f"  role: {n}-eks-node                 # 관리형 노드와 같은 역할(접근 항목이 이미 있음)",
+        "  amiSelectorTerms:", "    - alias: al2023@latest             # 최신 AL2023(arm64는 노드 종류가 정함)",
+        "  subnetSelectorTerms:", f"    - tags: {{ karpenter.sh/discovery: {n} }}   # base 스택 서브넷 2c·2d",
+        "  securityGroupSelectorTerms:", f"    - tags: {{ aws:eks:cluster-name: {n} }}    # EKS 클러스터 보안 그룹(관리형 노드와 같음)",
+        "  metadataOptions: { httpEndpoint: enabled, httpTokens: required, httpPutResponseHopLimit: 1 }   # 실행 템플릿과 같게(IMDSv2·홉 1)",
+        "  tags:"] + [f"    {a}: {b}" for a, b in tags.items()] + [
+        "---", "apiVersion: karpenter.sh/v1", "kind: NodePool", "metadata:", "  name: app", "  annotations:", skip, "spec:",
+        "  template:", "    metadata:", "      labels: { app-bird-3/pool: app }   # 앱 Deployment nodeSelector와 같음", "    spec:",
+        "      nodeClassRef: { group: karpenter.k8s.aws, kind: EC2NodeClass, name: app }",
+        "      requirements:",
+        f"        - {{ key: node.kubernetes.io/instance-type, operator: In, values: [{', '.join(types)}] }}",
+        f"        - {{ key: karpenter.sh/capacity-type, operator: In, values: [{cap}] }}",
+        "        - { key: kubernetes.io/arch, operator: In, values: [arm64] }",
+        "  limits:", f"    cpu: \"{k['cpuLimit']}\"                         # Karpenter가 띄운 노드 CPU 합계 상한",
+        "  disruption:", "    consolidationPolicy: WhenEmpty     # 빈 노드만 지움(파드를 옮기지 않음)",
+        f"    consolidateAfter: {k['emptyAfter']}"]) + "\n"
+
+
+def karp_ok(pf: dict, write=False) -> bool:
+    new = karp(pf)
+    old = KARP.read_text() if KARP.exists() else ""
+    if write and new != old: KARP.parent.mkdir(parents=True, exist_ok=True); KARP.write_text(new)
     return new == old
 
 
@@ -129,6 +166,13 @@ def errors(pf: dict, apps: dict) -> list:
         if len({str(nt).split(".")[-1] for nt in pt}) > 1: e.append("settings.yaml cluster.platformNodes.types: 크기가 같아야 함")
         if cap == "SPOT" and len(pt) < 2: e.append("settings.yaml cluster.platformNodes.types: SPOT이면 2개 이상")
     if not isinstance(pn.get("desired") if isinstance(pn, dict) else None, int) or pn["desired"] < 1: e.append("settings.yaml cluster.platformNodes.desired: 1 이상 정수")
+    kp = dig(pf, "cluster.karpenter")
+    if not isinstance(kp, dict): e.append("settings.yaml cluster.karpenter 없음(nodeTypes·cpuLimit·emptyAfter)")
+    else:
+        for nt in kp.get("nodeTypes") or []:
+            if not re.match(r"^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$", str(nt)): e.append(f"settings.yaml cluster.karpenter.nodeTypes {nt}: arm64(Graviton)만")
+        if not isinstance(kp.get("cpuLimit"), int) or kp["cpuLimit"] < 1: e.append("settings.yaml cluster.karpenter.cpuLimit: 1 이상 정수(코어)")
+        if not re.match(r"^[0-9]+[smh]$", str(kp.get("emptyAfter"))): e.append("settings.yaml cluster.karpenter.emptyAfter 형식(예 5m)")
     v = dig(pf, "cluster.kubernetesVersion")
     if v is not None and not re.match(r"^1\.[0-9]{2}$", str(v)): e.append("settings.yaml cluster.kubernetesVersion 형식(예 \"1.34\", 따옴표)")
     for k in ("albSubnetCidrC", "albSubnetCidrD"):
@@ -282,6 +326,7 @@ def main(argv):
     if cmd == "check":
         e = errors(pf, apps)
         if not e: e += [f"{n}: README.md 구성 칸 또는 base/{NETPOL}이 오래됨 → python3 services/app-bird-3/ops/config.py gen" for n, a in apps.items() if not (readme_ok(pf, n, a) and netpol_ok(pf, n, a, apps))]
+        if not e and not karp_ok(pf): e.append(f"{KARP.relative_to(SVC)}이 오래됨 → python3 services/app-bird-3/ops/config.py gen")
         for x in e: print("❌", x)
         if not e: print(f"✅ 공통값 + 앱 {len(apps)}개: {', '.join(apps) or '-'}")
         return 1 if e else 0
@@ -313,6 +358,7 @@ def main(argv):
             same = netpol_ok(pf, n, a, apps, write=True)   # 먼저: README가 파일 목록을 적으므로
             same = readme_ok(pf, n, a, write=True) & same
             print(("그대로 " if same else "갱신 ") + n)
+        print(("그대로 " if karp_ok(pf, write=True) else "갱신 ") + "karpenter")
     else:
         print(__doc__); return 2
     return 0

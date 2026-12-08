@@ -36,6 +36,12 @@ kubectl -n argocd create secret generic repo-claude01 \
   | kubectl apply -f -
 unset key
 
+echo "▶ OCI 차트 저장소 등록(공개, 자격 증명 없음): Karpenter(public.ecr.aws/karpenter)"
+kubectl -n argocd create secret generic repo-karpenter-oci \
+  --from-literal=type=helm --from-literal=name=karpenter --from-literal=url=public.ecr.aws/karpenter --from-literal=enableOCI=true \
+  --dry-run=client -o yaml | kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml \
+  | kubectl apply -f -
+
 echo "▶ Grafana 관리자 비밀번호(없을 때만 무작위로 만듦, 깃·SSM에 값 없음)"
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
 if kubectl -n monitoring get secret grafana-admin >/dev/null 2>&1; then echo "  이미 있음"

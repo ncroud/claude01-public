@@ -636,6 +636,308 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
+  # Karpenter 컨트롤러(8단계, lab-D033): 앱 노드를 늘리고 줄인다. 정책은 공식 1.15.4 getting-started cloudformation.yaml의
+  #   NodeLifecycle·IAMIntegration·EKSIntegration·ZonalShift·ResourceDiscovery를 한 인라인 정책으로(Interruption=SQS는 뺌, lab-D033 A안).
+  #   클러스터 이름 → app-bird-3, 노드 역할 → 기존 app-bird-3-eks-node(관리형 노드와 같은 역할이라 접근 항목이 이미 있음).
+  #   원본 aws/iam/pod-karpenter-policy.json(check-cfn.py가 비교). 차트를 올리면 같은 버전 정책으로 바꾼다.
+  KarpenterRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: app-bird-3-karpenter
+      AssumeRolePolicyDocument:
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "EksPodIdentity",
+              "Effect": "Allow",
+              "Principal": { "Service": "pods.eks.amazonaws.com" },
+              "Action": ["sts:AssumeRole", "sts:TagSession"]
+            }
+          ]
+        }
+      Policies:
+        - PolicyName: app-bird-3-karpenter
+          PolicyDocument: !Sub |
+            {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "AllowScopedEC2InstanceAccessActions",
+                  "Effect": "Allow",
+                  "Resource": [
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}::image/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}::snapshot/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:security-group/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:subnet/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:capacity-reservation/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:placement-group/*"
+                  ],
+                  "Action": [
+                    "ec2:RunInstances",
+                    "ec2:CreateFleet"
+                  ]
+                },
+                {
+                  "Sid": "AllowScopedEC2LaunchTemplateAccessActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:ec2:${AWS::Region}:*:launch-template/*",
+                  "Action": [
+                    "ec2:RunInstances",
+                    "ec2:CreateFleet"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/kubernetes.io/cluster/app-bird-3": "owned"
+                    },
+                    "StringLike": {
+                      "aws:ResourceTag/karpenter.sh/nodepool": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedEC2InstanceActionsWithTags",
+                  "Effect": "Allow",
+                  "Resource": [
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:fleet/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:instance/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:volume/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:network-interface/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:launch-template/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:spot-instances-request/*"
+                  ],
+                  "Action": [
+                    "ec2:RunInstances",
+                    "ec2:CreateFleet",
+                    "ec2:CreateLaunchTemplate"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:RequestTag/eks:eks-cluster-name": "app-bird-3"
+                    },
+                    "StringLike": {
+                      "aws:RequestTag/karpenter.sh/nodepool": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedResourceCreationTagging",
+                  "Effect": "Allow",
+                  "Resource": [
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:fleet/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:instance/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:volume/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:network-interface/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:launch-template/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:spot-instances-request/*"
+                  ],
+                  "Action": "ec2:CreateTags",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:RequestTag/eks:eks-cluster-name": "app-bird-3",
+                      "ec2:CreateAction": [
+                        "RunInstances",
+                        "CreateFleet",
+                        "CreateLaunchTemplate"
+                      ]
+                    },
+                    "StringLike": {
+                      "aws:RequestTag/karpenter.sh/nodepool": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedResourceTagging",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:ec2:${AWS::Region}:*:instance/*",
+                  "Action": "ec2:CreateTags",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/kubernetes.io/cluster/app-bird-3": "owned"
+                    },
+                    "StringLike": {
+                      "aws:ResourceTag/karpenter.sh/nodepool": "*"
+                    },
+                    "StringEqualsIfExists": {
+                      "aws:RequestTag/eks:eks-cluster-name": "app-bird-3"
+                    },
+                    "ForAllValues:StringEquals": {
+                      "aws:TagKeys": [
+                        "eks:eks-cluster-name",
+                        "karpenter.sh/nodeclaim",
+                        "Name"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedDeletion",
+                  "Effect": "Allow",
+                  "Resource": [
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:instance/*",
+                    "arn:${AWS::Partition}:ec2:${AWS::Region}:*:launch-template/*"
+                  ],
+                  "Action": [
+                    "ec2:TerminateInstances",
+                    "ec2:DeleteLaunchTemplate"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/kubernetes.io/cluster/app-bird-3": "owned"
+                    },
+                    "StringLike": {
+                      "aws:ResourceTag/karpenter.sh/nodepool": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowPassingInstanceRole",
+                  "Effect": "Allow",
+                  "Resource": "${EksNodeRole.Arn}",
+                  "Action": "iam:PassRole",
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": [
+                        "ec2.amazonaws.com",
+                        "ec2.amazonaws.com.cn"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedInstanceProfileCreationActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*",
+                  "Action": [
+                    "iam:CreateInstanceProfile"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:RequestTag/eks:eks-cluster-name": "app-bird-3",
+                      "aws:RequestTag/topology.kubernetes.io/region": "${AWS::Region}"
+                    },
+                    "StringLike": {
+                      "aws:RequestTag/karpenter.k8s.aws/ec2nodeclass": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedInstanceProfileTagActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*",
+                  "Action": [
+                    "iam:TagInstanceProfile"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:ResourceTag/topology.kubernetes.io/region": "${AWS::Region}",
+                      "aws:RequestTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:RequestTag/eks:eks-cluster-name": "app-bird-3",
+                      "aws:RequestTag/topology.kubernetes.io/region": "${AWS::Region}"
+                    },
+                    "StringLike": {
+                      "aws:ResourceTag/karpenter.k8s.aws/ec2nodeclass": "*",
+                      "aws:RequestTag/karpenter.k8s.aws/ec2nodeclass": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowScopedInstanceProfileActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*",
+                  "Action": [
+                    "iam:AddRoleToInstanceProfile",
+                    "iam:RemoveRoleFromInstanceProfile",
+                    "iam:DeleteInstanceProfile"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/kubernetes.io/cluster/app-bird-3": "owned",
+                      "aws:ResourceTag/topology.kubernetes.io/region": "${AWS::Region}"
+                    },
+                    "StringLike": {
+                      "aws:ResourceTag/karpenter.k8s.aws/ec2nodeclass": "*"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowAPIServerEndpointDiscovery",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/app-bird-3",
+                  "Action": "eks:DescribeCluster"
+                },
+                {
+                  "Sid": "AllowZonalShiftStatusReadOnly",
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Action": [
+                    "arc-zonal-shift:GetManagedResource"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "arc-zonal-shift:ResourceIdentifier": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/app-bird-3"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowRegionalReadActions",
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Action": [
+                    "ec2:DescribeCapacityReservations",
+                    "ec2:DescribeImages",
+                    "ec2:DescribeInstances",
+                    "ec2:DescribeInstanceStatus",
+                    "ec2:DescribeInstanceTypeOfferings",
+                    "ec2:DescribeInstanceTypes",
+                    "ec2:DescribeLaunchTemplates",
+                    "ec2:DescribePlacementGroups",
+                    "ec2:DescribeSecurityGroups",
+                    "ec2:DescribeSpotPriceHistory",
+                    "ec2:DescribeSubnets"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestedRegion": "${AWS::Region}"
+                    }
+                  }
+                },
+                {
+                  "Sid": "AllowSSMReadActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*",
+                  "Action": "ssm:GetParameter"
+                },
+                {
+                  "Sid": "AllowPricingReadActions",
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Action": "pricing:GetProducts"
+                },
+                {
+                  "Sid": "AllowUnscopedInstanceProfileListAction",
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Action": "iam:ListInstanceProfiles"
+                },
+                {
+                  "Sid": "AllowInstanceProfileReadActions",
+                  "Effect": "Allow",
+                  "Resource": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*",
+                  "Action": "iam:GetInstanceProfile"
+                }
+              ]
+            }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
   # --- 노드 실행 템플릿(lab-Q22 태그, 보안 검토 IMDSv2·홉 1) ---
   NodeLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
@@ -681,6 +983,9 @@ Outputs:
   LokiRoleArn:
     Value: !GetAtt LokiRole.Arn
     Export: { Name: app-bird-3-loki-role }
+  KarpenterRoleArn:
+    Value: !GetAtt KarpenterRole.Arn
+    Export: { Name: app-bird-3-karpenter-role }
   LokiBucketName:
     Value: !Ref LokiBucket
   NodeLaunchTemplateId:

@@ -1,0 +1,43 @@
+# 자동 생성(ops/config.py gen). 손으로 고치지 않는다: settings.yaml cluster.karpenter·nodeTypes·capacity·tags에서 만든다.
+# Karpenter 컨트롤러(파드)가 읽는 규칙. 대기(Pending) 앱 파드가 있으면 이 범위 안에서 앱 노드를 띄우고, 비면 지운다.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: app
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # CRD는 같은 Application의 차트가 만듦
+spec:
+  role: app-bird-3-eks-node                 # 관리형 노드와 같은 역할(접근 항목이 이미 있음)
+  amiSelectorTerms:
+    - alias: al2023@latest             # 최신 AL2023(arm64는 노드 종류가 정함)
+  subnetSelectorTerms:
+    - tags: { karpenter.sh/discovery: app-bird-3 }   # base 스택 서브넷 2c·2d
+  securityGroupSelectorTerms:
+    - tags: { aws:eks:cluster-name: app-bird-3 }    # EKS 클러스터 보안 그룹(관리형 노드와 같음)
+  metadataOptions: { httpEndpoint: enabled, httpTokens: required, httpPutResponseHopLimit: 1 }   # 실행 템플릿과 같게(IMDSv2·홉 1)
+  tags:
+    Service: app-bird-3
+    Env: lab
+    karpenter.sh/discovery: app-bird-3
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: app
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # CRD는 같은 Application의 차트가 만듦
+spec:
+  template:
+    metadata:
+      labels: { app-bird-3/pool: app }   # 앱 Deployment nodeSelector와 같음
+    spec:
+      nodeClassRef: { group: karpenter.k8s.aws, kind: EC2NodeClass, name: app }
+      requirements:
+        - { key: node.kubernetes.io/instance-type, operator: In, values: [c7g.large, m7g.large, c6g.large] }
+        - { key: karpenter.sh/capacity-type, operator: In, values: [spot] }
+        - { key: kubernetes.io/arch, operator: In, values: [arm64] }
+  limits:
+    cpu: "4"                         # Karpenter가 띄운 노드 CPU 합계 상한
+  disruption:
+    consolidationPolicy: WhenEmpty     # 빈 노드만 지움(파드를 옮기지 않음)
+    consolidateAfter: 5m

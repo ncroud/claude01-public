@@ -1,0 +1,13 @@
+# 관리 노드에 1개(lab 규모). 죽어도 이미 띄운 노드는 그대로이고, 새로 띄우거나 지우는 판단만 멈춘다.
+replicas: 1
+nodeSelector: { app-bird-3/pool: platform }
+settings:
+  clusterName: app-bird-3
+  interruptionQueue: ""    # SQS 안 씀(lab-D033 A안)
+serviceAccount:
+  name: karpenter          # cluster 스택 KarpenterIdentity(Pod Identity)와 같은 이름
+controller:
+  # 차트 기본값은 요청 없음. 관리 노드(t4g.medium)에 맞춰 작게, 실측 뒤 조정.
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }

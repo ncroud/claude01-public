@@ -688,3 +688,33 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 보장 범위: `check`는 **Git 파일**만 본다. Git → 클러스터는 ArgoCD(Synced·자동 되돌림), `settings.yaml` → AWS는 `up.sh`가 켤 때 맞춘다. 켜져 있는 동안 콘솔에서 직접 바꾼 것(드리프트)은 보지 않는다.
 
 확인(2026-12-08): 실제 저장소 `check` 통과. 복사본에 일부러 틀린 리전(LBC `eu-west-1`), 틀린 Ingress 이름(`origin-xx`), KEDA `nodeSelector` 삭제를 넣으니 세 가지 모두 ❌로 잡음. `check-keep` 문법 검사 통과(Loki 비교는 다음 `check-keep pre`에서 실제 확인).
+
+### 10-16. Karpenter 1차 (8단계, lab-D033, 2026-12-08 코드 준비)
+목적: KEDA가 늘린 3번째 파드부터 자리가 없어 대기(Pending)하던 것(실험 10)을 풀어, "노드 하나가 할 수 있는 만큼 하고, 넘치면 늘린다"를 완성한다.
+
+동작: KEDA가 파드를 늘림 → 자리가 없어 대기 → Karpenter가 규칙 안에서 앱 노드(스팟)를 띄움(1분 남짓) → 파드가 올라감. 부하가 줄면 KEDA가 파드를 줄이고, 빈 노드는 5분 뒤 Karpenter가 지움.
+
+| 결정 | 값 | 이유 |
+|---|---|---|
+| 기존 앱 노드그룹 | 그대로 1대 | 지금 구조를 거의 건드리지 않고 "3번째 파드 대기"가 풀리는지 바로 잼 |
+| 노드 종류 | `cluster.nodeTypes` 따름(c7g·m7g·c6g large), 스팟, arm64 | 사용자: xlarge 뺌. 같은 크기라 파드 수 계산이 같음, 값은 한 곳(lab-D032) |
+| CPU 상한 | 4코어 | large 2대 → 앱 파드 2 + 4 = 6 = KEDA 최대 |
+| 빈 노드 | WhenEmpty, 5분 | 파드를 옮기지 않음. KEDA 줄이기(10분 대기 뒤 5분에 1개)와 맞춤 |
+| 스팟 중단 알림(SQS·EventBridge) | 안 씀(A안) | 늘리고 줄이는 데 필요 없음. 중단 예고는 termination-handler(DaemonSet이라 Karpenter 노드에도 자동) |
+
+만든 것:
+| 곳 | 무엇 |
+|---|---|
+| `aws/cfn/base.yaml` `KarpenterRole` | 역할 `app-bird-3-karpenter`(Pod Identity). 정책은 공식 1.15.4 정책 5개를 하나로(SQS 정책 뺌), 원본 `aws/iam/pod-karpenter-policy.json`, `check-cfn.py`가 비교. 출력 `app-bird-3-karpenter-role` |
+| `aws/cfn/cluster.yaml` `KarpenterIdentity` | Pod Identity 연결 `karpenter/karpenter` |
+| `cluster/platform/karpenter/` | 차트 1.15.4(OCI `public.ecr.aws/karpenter`), 컨트롤러 1개 관리 노드. `manifests: true` |
+| `cluster/platform/karpenter/manifests/nodepool.yaml` | `config.py gen`이 만듦: EC2NodeClass(노드 역할 `app-bird-3-eks-node`, AL2023 최신, 서브넷 `karpenter.sh/discovery`, 보안 그룹 `aws:eks:cluster-name`, IMDSv2·홉 1, 태그 `Service`·`Env`·`karpenter.sh/discovery`) + NodePool(라벨 `app-bird-3/pool=app`, 위 결정) |
+| `cluster/argocd/appset-platform.yaml` | `manifests: true`면 `manifests/`도 같은 Application으로(templatePatch, sprig `hasKey`) |
+| `cluster/argocd/projects.yaml`, `install.sh` | 차트 저장소·`karpenter` 네임스페이스 허용, OCI 저장소 등록(공개, 자격 증명 없음) |
+| `ops/down.sh` `karpenter` 단계 | ALB 다음, 스택 전에: nodeclaim 삭제 → Karpenter EC2 0개까지 기다림(남으면 멈춤, lab-D011) |
+| `ops/check/check-keep.sh` | 역할 `app-bird-3-karpenter` 유지 확인(A). "Karpenter EC2 0개"(D)는 태그 `karpenter.sh/discovery`로 찾음 |
+
+확인(클러스터 없이): `config.py check`(생성 파일 최신 포함)·`check-cfn`·`check-paths`·`check-manifests common`·`cfn-lint` 통과. NodePool·EC2NodeClass를 공식 1.15.4 CRD 스키마로 검사해 통과(태그 제한 규칙 포함). ApplicationSet templatePatch를 Go 템플릿(sprig, missingkey=error)으로 렌더해 karpenter는 출처 3개, 다른 부품은 그대로임을 확인. 호환: Karpenter 1.15.x = 쿠버네티스 1.37(공식 호환 표).
+
+적용 순서(AWS 반영은 사용자 허락 후): ① 메인 병합 ② `up.sh`(base에 역할 추가 → cluster에 Pod Identity → ArgoCD가 Karpenter·규칙 배포). 처음 `check-keep pre`는 역할이 아직 없어 `app-bird-3-karpenter` ❌ → `base` 단계부터 실행(`up.sh --from base`)하거나 그 항목만 예상된 실패로 본다.
+시험 계획: 실험 10과 같은 부하 → 파드 3~6개, Karpenter 노드 1~2대, 상한 4코어에서 멈춤 → 부하 멈춤 → 파드 줄고 빈 노드 5분 뒤 삭제 → `down.sh`의 `karpenter` 단계 확인.

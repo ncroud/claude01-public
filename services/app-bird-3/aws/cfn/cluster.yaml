@@ -200,6 +200,17 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
+  KarpenterIdentity:   # 8단계(lab-D033): 앱 노드를 늘리고 줄이는 Karpenter 컨트롤러
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref Cluster
+      Namespace: karpenter
+      ServiceAccount: karpenter
+      RoleArn: !ImportValue app-bird-3-karpenter-role
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
   # 앱마다 하나(역할 app-bird-3-<앱>은 app 스택이 만든다). 이름에 하이픈을 못 써서 논리 ID는 순번 대신 앱 이름 영숫자
   Fn::ForEach::Apps:
     - Spec

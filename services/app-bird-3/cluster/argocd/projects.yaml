@@ -36,6 +36,7 @@ spec:
     - https://grafana.github.io/helm-charts
     - https://kubernetes-sigs.github.io/metrics-server/
     - https://kedacore.github.io/charts
+    - public.ecr.aws/karpenter          # OCI 차트(install.sh가 저장소 등록)
   destinations:
     - server: https://kubernetes.default.svc
       namespace: kube-system
@@ -45,6 +46,8 @@ spec:
       namespace: monitoring
     - server: https://kubernetes.default.svc
       namespace: keda
+    - server: https://kubernetes.default.svc
+      namespace: karpenter
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

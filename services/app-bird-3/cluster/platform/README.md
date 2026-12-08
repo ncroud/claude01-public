@@ -1,6 +1,7 @@
 # 플랫폼 부품 (ApplicationSet `platform`)
 
 부품마다 폴더 하나: `component.yaml`(name, namespace, chart, repoURL, version) + `values.yaml`.
+`component.yaml`에 `manifests: true`가 있으면 같은 폴더의 `manifests/`(일반 매니페스트)도 같은 Application으로 배포한다. 노드마다 도는 부품은 `allNodes: true`(관리 노드 `nodeSelector` 검사에서 뺌, lab-D032).
 폴더를 추가하면 ArgoCD가 Application `platform-<부품>`을 만들고, 지우면 지운다.
 | 부품 | 차트(고정) | 네임스페이스 | 하는 일 | 파드 역할 |
 |---|---|---|---|---|
@@ -13,6 +14,7 @@
 | `alloy-events` | grafana 1.16.0(alloy 차트) | monitoring | 쿠버네티스 이벤트 → Loki. Deployment 1개(관리 노드, 중복 방지) | 없음 |
 | `keda` | kedacore 2.21.1 | keda | 기준을 보고 HPA를 만들어 앱 파드 수 조정(lab: CPU 100%·60초, 최소 2·최대 6). operator·metrics apiserver·webhook 각 1개(관리 노드) | 없음(CPU 기준은 AWS 권한 불필요) |
 | `metrics-server` | metrics-server 3.14.0 | kube-system | 파드·노드의 지금 CPU·메모리 → `kubectl top`, HPA·KEDA cpu 기준. 1개(관리 노드), 저장 안 함 | 없음 |
+| `karpenter` | public.ecr.aws(OCI) 1.15.4 | karpenter | 대기(Pending) 앱 파드를 보고 앱 노드(스팟)를 더 띄우고, 비면 5분 뒤 지움. 규칙 `manifests/nodepool.yaml`은 `config.py gen`이 `settings.yaml` `cluster.karpenter`에서 만듦(상한 CPU 4). 컨트롤러 1개(관리 노드). SQS 안 씀(중단 예고는 termination-handler) | `app-bird-3-karpenter` |
 
 나중: 메트릭 S3 보관(Thanos), Tempo(`infra/infrastructure.md` 6장).
 값에 AWS ID를 적지 않는다: LB Controller는 VPC를 이름 태그(`Name=app-bird-3`)로 찾는다.
