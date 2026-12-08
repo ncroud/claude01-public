@@ -505,6 +505,37 @@ kubectl -n app-bird-3 get events --sort-by=.lastTimestamp | grep -iE 'scaled|rep
 - 원인: ScaledObject를 같은 커밋에 넣었지만 KEDA가 아직 없어 HPA가 늦게 생겼다. 다음부터는 KEDA가 클러스터를 켤 때 함께 뜨므로(플랫폼 부품) 같은 일은 없다. 새로 `replicas`를 지울 때는 **KEDA(HPA)가 먼저 있는지 확인**한다.
 - `projects.yaml`은 ArgoCD가 Git에서 가져가지 않고 `install.sh`가 켤 때 적용한다. 켜진 클러스터에 차트 저장소·네임스페이스를 추가하면 손으로 한 번 `kubectl apply`해야 한다.
 
+### 실험 10. 부하로 KEDA가 파드를 늘리는지(Karpenter 전, Pending)
+**목적**: CPU 100%가 60초 이어지면 파드가 늘어나는지, 노드 자리가 없을 때 어떻게 되는지 본다.
+
+**명령**
+```bash
+# 실험 5 스크립트에 시간 인자 추가(기본 75초)
+sed -i 's/end=\$((SECONDS+75))/end=$((SECONDS+${2:-75}))/' ~/tmp-cpu-load.sh && grep -n 'end=' ~/tmp-cpu-load.sh
+# 다른 터미널에서 지켜보기
+kubectl -n app-bird-3 get hpa keda-hpa-api -w
+# 동시 4개를 150초
+bash ~/tmp-cpu-load.sh 4 150
+kubectl -n app-bird-3 get pods -o wide; kubectl -n app-bird-3 get events --sort-by=.lastTimestamp | grep -iE 'Rescale|FailedScheduling|Scaled' | tail -8
+```
+
+**결과**(HPA 나이 기준, 부하 시작 ≈ 6m00s)
+| HPA 나이 | CPU(요청 대비) | 파드 수 |
+|---|---|---|
+| 6m16s | 56% | 2 |
+| 6m32s | **110%**(목표 넘음) | 2 |
+| 6m47s ~ 7m32s | 136~139% | 2 |
+| **7m47s** | 139% | **3**(`New size: 3; reason: cpu resource utilization ... above target`) |
+| 9m02s | 3%(부하 끝) | 3 |
+- 3번째 파드는 **Pending**: `0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn't match Pod's node affinity/selector`(앱 노드는 CPU 부족, 관리 노드는 이름표가 안 맞음).
+- 계산 시간은 처음부터 끝까지 약 12.4~13.2초(동시 4 = 2배)로 그대로. 503 0건. 기존 파드 2개가 계속 처리.
+- 3개로 늘었다(4개 아님): 139% × 2 ÷ 100 = 2.78 → 3.
+
+**판단**
+- 목표를 넘은 뒤 늘리기까지 **약 75초**(60초 지속 조건 + 측정 주기 약 15초), 부하 시작부터는 약 1분 50초. 설계대로 동작.
+- 노드가 없으니 늘어난 파드는 요청을 받지 못하고 속도도 그대로다. **노드를 띄우는 Karpenter가 있어야 효과가 난다**는 것이 실제로 확인됐다. 이 Pending이 Karpenter가 노드를 띄우는 신호가 된다.
+- 참고: 실험 9 때도 새 파드(7tghf)에 `FailedScheduling`(Insufficient cpu)이 한 번 찍혔다. 줄어드는 파드가 정상 종료하는 동안 CPU 요청을 잡고 있어서 잠깐 자리가 없었던 것으로 보인다(곧 Running).
+
 ### 이 날의 설정 변경(실험 근거로 반영)
 - metrics-server 추가(실험 1).
 - KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합 뒤 클러스터에 적용(실험 9).
