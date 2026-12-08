@@ -18,6 +18,7 @@ AWS EKS 위에 GitOps(ArgoCD)로 운영하는 실습용 컨테이너 플랫폼�
 | 자리 표시 | 원래 값 |
 |---|---|
 | `<FRONTEND_BUCKET>` | 화면 파일을 올리는 S3 버킷 이름 |
+| `<LOKI_BUCKET>` | 로그(Loki)를 보관하는 S3 버킷 이름 |
 | `<CF_DISTRIBUTION_ID>` | CloudFront 배포 ID |
 | `<CF_DOMAIN>.cloudfront.net` | CloudFront 기본 도메인 |
 | `<HOSTED_ZONE_ID>` | Route 53 호스팅 영역 ID |
