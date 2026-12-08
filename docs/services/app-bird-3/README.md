@@ -31,6 +31,7 @@
 | `prd.md` | 전체 | 목표, 요구사항, 설정값, 검증 |
 | `infra/infrastructure.md` | 인프라 | 구성도, 스택 분리, CI/CD, 관측, 확장, 비용, 권한 |
 | `infra/runbook.md` | 인프라 | 만들기·지우기 순서, 멱등 스크립트 규칙 |
+| `infra/experiments.md` | 인프라 | 클러스터 실험 기록(날짜별, 수행한 명령·결과·판단) |
 - 앱 코드는 app-bird-2 것을 그대로 쓰므로 `fe/`, `be/` 문서는 두지 않는다. 앱 쪽 문서는 `services/app-bird-2/prd.md`를 본다.
 
 ## 문서 관계

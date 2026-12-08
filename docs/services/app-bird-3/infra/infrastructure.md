@@ -665,6 +665,10 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 
 
 ### 10-14. metrics-server 설치, 동시 계산별 CPU 실측, KEDA 1차 설정 (2026-12-08)
+실험별 명령·전체 결과는 `infra/experiments.md` 2026-12-08. 여기에는 설계에 쓰는 결론만 둔다.
+
+**동시 6(작업 2 + 바로 계산 4) 실측**: 바로 계산 13·19·26초(2·3·4배), 작업 약 95초. 파드 둘이 노드 코어를 반씩 나눠, 느려지는 정도는 **파드 안 계산 수**로 정해진다(작업 1 + 바로 1·2·3 → 2·3·4배). 최악 4배가 노드 동시 6에서도 나오지만 파드당 칸(SYNC 3 + JOBS 1)이 상한이라 4배를 넘지 않아 33 × 0.45 × 4 ≈ 59초 < 60초는 그대로 맞다.
+
 **metrics-server**(사용자 2026-12-08): EKS는 기본 설치가 아니다. `cluster/platform/metrics-server`(차트 3.14.0, 관리 노드 1개, 요청 48Mi)로 추가 → `kubectl top` 동작, HPA·KEDA `cpu` 기준 사용 가능. 값은 kubelet(cAdvisor)의 지금 CPU·메모리뿐이고 저장하지 않는다(기간 보관은 Prometheus).
 
 **켤 때 앱 노드 교체 관찰**: 앱 노드 첫 대가 시작 약 1분 뒤 스팟 **재조정 권고**를 받아 노드 그룹이 새 노드를 먼저 띄우고 옛 노드를 내림(ASG 기록 10:42:34 → 10:43:19 UTC). 앱 배포 전이라 영향 없음. 노드 이벤트 `DeletingNode`·`RemovingNode`는 Loki(`{job="kubernetes-events"}`)에 남았고, 그보다 앞선 `NodeNotSchedulable`·`Shutdown`은 alloy-events가 뜨기 전이라 없음(켤 때 첫 몇 분 이벤트는 구조상 놓친다).
