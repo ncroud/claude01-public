@@ -28,7 +28,7 @@ for r in eks-cluster eks-node lbc external-dns loki ci $APPS; do
   has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
 done
 LOKI_BUCKET=$(aws cloudformation describe-stacks --region $R --stack-name $NAME-base --query "Stacks[0].Outputs[?OutputKey=='LokiBucketName'].OutputValue" --output text 2>/dev/null)
-has "S3 로그 버킷(Loki)" aws s3api head-bucket --region $R --bucket "${LOKI_BUCKET:-none}" --query 'BucketRegion' --output text
+has "S3 로그 버킷(Loki)" aws s3api get-bucket-location --bucket "${LOKI_BUCKET:-none}" --query LocationConstraint --output text
 has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text
 q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Service,Values=$NAME --query 'length(Subnets)' --output text \
   && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }
