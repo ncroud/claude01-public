@@ -23,7 +23,7 @@ APPS = SVC / "cluster" / "apps"
 EXTDNS = SVC / "cluster" / "platform" / "external-dns" / "values.yaml"
 PLATDIR = SVC / "cluster" / "platform"
 REGION = re.compile(r"\b(?:us|eu|ap|sa|ca|me|af|il|mx)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-[0-9]\b")
-POOL = "app-bird-3/pool: platform"
+POOL = "app-bird-3/pool: platform"   # 안내 문구용
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 ZONE = re.compile(r"^Z[A-Z0-9]{5,31}$")
@@ -172,6 +172,15 @@ def errors(pf: dict, apps: dict) -> list:
     return e + copies(pf, apps)
 
 
+def has_pool(x) -> bool:
+    """값 어디든 nodeSelector: {app-bird-3/pool: platform}이 있나(주석은 안 셈)."""
+    if isinstance(x, dict):
+        ns = x.get("nodeSelector")
+        if isinstance(ns, dict) and ns.get("app-bird-3/pool") == "platform": return True
+        return any(has_pool(v) for v in x.values())
+    return isinstance(x, list) and any(has_pool(v) for v in x)
+
+
 def copies(pf: dict, apps: dict) -> list:
     """값 일치(lab-D032): settings.yaml·app.yaml 값이 손으로 쓴 파일에 복사된 곳이 같은지."""
     e = []
@@ -196,7 +205,7 @@ def copies(pf: dict, apps: dict) -> list:
     for c in sorted(PLATDIR.glob("*/component.yaml")):
         if (yaml.safe_load(c.read_text()) or {}).get("allNodes"): continue
         v = c.parent / "values.yaml"
-        if not v.exists() or POOL.replace(" ", "") not in v.read_text().replace(" ", ""):
+        if not v.exists() or not has_pool(yaml.safe_load(v.read_text())):
             e.append(f"{v.relative_to(SVC)}: nodeSelector {{ {POOL} }} 없음(관리 노드에 둠. 노드마다 도는 부품이면 component.yaml에 allNodes: true)")
     return e
 
