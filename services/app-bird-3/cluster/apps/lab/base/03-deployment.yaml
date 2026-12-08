@@ -13,7 +13,7 @@ metadata:
   namespace: app-bird-3
   labels: { app: api }
 spec:
-  replicas: 2   # 사용자 2026-12-05: 파드 하나가 죽거나 배포 중에도 다른 파드가 받음. c7g.large 한 노드에 2개까지(lab-Q24 실험)
+  # replicas 없음(사용자 2026-12-08): 개수는 06-scaledobject.yaml(KEDA, 최소 2·최대 6)이 정한다. 적으면 ArgoCD가 HPA와 다툼
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate

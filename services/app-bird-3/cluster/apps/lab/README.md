@@ -13,7 +13,7 @@
 | API 공개 | ✅ | `lab.nc2030.com/api` → CloudFront → `origin-lab.nc2030.com`(공유 ALB) → Service api | `ingress/`(LB Controller·external-dns) |
 | 들어오는 연결 | ✅ | 같은 앱, 공유 ALB만(나머지 차단) | `base/05-networkpolicy.yaml`(자동 생성), `app.yaml` allowFrom |
 
-클러스터 안(네임스페이스 `app-bird-3`, ArgoCD가 Git에서 올림): `app.yaml`, `base/01-namespace.yaml`, `base/02-serviceaccount.yaml`, `base/03-deployment.yaml`, `base/04-service.yaml`, `base/05-networkpolicy.yaml`, `base/kustomization.yaml`, `base/settings.lab.json`, `ingress/06-ingress.yaml`, `kustomization.yaml`
+클러스터 안(네임스페이스 `app-bird-3`, ArgoCD가 Git에서 올림): `app.yaml`, `base/01-namespace.yaml`, `base/02-serviceaccount.yaml`, `base/03-deployment.yaml`, `base/04-service.yaml`, `base/05-networkpolicy.yaml`, `base/06-scaledobject.yaml`, `base/kustomization.yaml`, `base/settings.lab.json`, `ingress/06-ingress.yaml`, `kustomization.yaml`
 <!-- 구성 끝 -->
 
 

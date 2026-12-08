@@ -1,0 +1,8 @@
+# 플랫폼 부품: KEDA (ApplicationSet platform이 읽음)
+# 기준(트리거)을 보고 HPA를 만들어 파드 수를 늘리고 줄인다. 앱 쪽 규칙은 cluster/apps/lab/base/06-scaledobject.yaml.
+# 사용자 2026-12-08: 1차 기준은 CPU(metrics-server). 나중에 앱 수치(lab-Q24)·SQS(lab-Q26)로 바꿀 수 있다.
+name: keda
+namespace: keda
+chart: keda
+repoURL: https://kedacore.github.io/charts
+version: 2.21.1         # 2026-12-08 최신(앱 v2.21.1)

@@ -35,6 +35,7 @@ spec:
     - https://prometheus-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
     - https://kubernetes-sigs.github.io/metrics-server/
+    - https://kedacore.github.io/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: kube-system
@@ -42,6 +43,8 @@ spec:
       namespace: external-dns
     - server: https://kubernetes.default.svc
       namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: keda
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

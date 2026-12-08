@@ -1,0 +1,16 @@
+# 모두 관리 노드, 각 1개(lab 규모). 죽어도 이미 만든 HPA는 그대로 동작하고 새 판단만 멈춘다.
+nodeSelector: { app-bird-3/pool: platform }
+operator: { replicaCount: 1 }
+metricsServer: { replicaCount: 1 }
+webhooks: { replicaCount: 1 }       # ScaledObject 검사(잘못된 설정을 적용 전에 거절)
+# 차트 기본값(요청 100m·100Mi, 상한 1000Mi)은 관리 노드(t4g.medium)에 크다. 실측 뒤 조정.
+resources:
+  operator:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  metricServer:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  webhooks:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

@@ -1,0 +1,29 @@
+# 파드 수 자동 조정(KEDA → HPA). 사용자 2026-12-08 확정, infra/infrastructure.md 10-14.
+# 기준: 파드 평균 CPU 100%(요청 700m 대비) = 노드에서 계산 2개 이상(코어 꽉 참, 느려지기 한 단계 전).
+# 개수는 Git의 replicas가 아니라 이 규칙이 정한다(03-deployment.yaml에 replicas 없음 → ArgoCD와 다투지 않음).
+# 노드 한 대(c7g.large)에는 파드 2개까지. Karpenter 전에는 3개째부터 Pending(비용 0, 요청 안 받음).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: api
+  namespace: app-bird-3
+spec:
+  scaleTargetRef: { name: api }
+  minReplicaCount: 2        # 하나가 죽거나 배포 중이어도 다른 파드가 받음(이전 replicas: 2와 같은 뜻)
+  maxReplicaCount: 6        # Karpenter가 노드를 늘리면 실제로 6까지
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 60     # 60초 지속돼야 늘림(짧은 몰림 무시)
+          policies:
+            - { type: Pods, value: 2, periodSeconds: 60 }   # 한 번에 최대 2개(노드 하나 분량)
+        scaleDown:
+          stabilizationWindowSeconds: 600    # 10분 낮게 유지돼야 줄임(작업 최대 300초보다 길게)
+          policies:
+            - { type: Pods, value: 1, periodSeconds: 300 }  # 5분에 1개씩
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "100" }
