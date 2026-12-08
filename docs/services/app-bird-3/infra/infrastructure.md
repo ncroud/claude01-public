@@ -301,6 +301,17 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 메모리 계산(관리 노드, 설정 기준): 기존 예약 약 950Mi(Prometheus 400, Grafana 128, LB Controller 128, CoreDNS 70, 나머지) + Loki 256Mi + Alloy 64Mi + alloy-events 48Mi(+리로더 각 약 50Mi) ≈ 1.4GiB. 앱 노드에도 Alloy 약 114Mi(앱 파드 2개 1.1GiB와 함께 들어감) / 쓸 수 있는 약 3.3GiB. 단 **ArgoCD는 예약 0인데 실제 500~900Mi 추정** → 실제 사용 2~2.7GiB까지 가능. 켤 때 `kubectl top`으로 재고, 2GiB를 넘으면 `m7g.large`. ArgoCD에도 예약값을 넣는 것을 검토(열린 결말).
 
 적용 순서(AWS 반영은 사용자 허락 후): ① `lab-base` 스택 업데이트(버킷·역할 추가) ② 클러스터 켤 때 `lab-cluster`가 Pod Identity 연결 ③ 메인 병합 → ArgoCD가 `platform-loki`·`platform-alloy` 생성, Grafana에 Loki 데이터 소스. 확인: Grafana Explore `{namespace="app-bird-3"}`(앱 노드 Alloy), `{namespace="argocd"}`(관리 노드 Alloy), `{job="kubernetes-events"}`, S3에 조각 파일, **껐다 켠 뒤에도 이전 로그 조회**.
+
+첫 적용 결과(2026-12-08):
+| 확인 | 결과 |
+|---|---|
+| 배포 | base(버킷·역할)·cluster(Pod Identity) 정상. `platform-alloy`·`alloy-events`·`aws-node-termination-handler` 바로 Healthy |
+| Loki 첫 실패 | `field flush_on_shutdown not found in type ingester.Config` → CrashLoopBackOff. Loki 3.x는 `ingester.wal.flush_on_shutdown`. 고친 뒤에도 StatefulSet은 한 번도 Ready가 안 된 파드를 자동 교체하지 않아 `kubectl delete pod loki-0`으로 다시 띄움 → Healthy. 나머지 설정 키는 Loki 3.6.11 소스와 대조해 확인 |
+| 수집 | Loki 라벨 `namespace`: app-bird-3·argocd·external-dns·kube-system·monitoring(앱·관리 노드 Alloy 모두), `job`: kubernetes-events. Alloy 오류 없음(설정 문법 실행 검증을 대신함) |
+| S3 | 켠 뒤 약 10분에 객체 44개·약 280KB(조각 + TSDB 색인) |
+| 메모리(Prometheus `container_memory_working_set_bytes`) | 관리 노드 **1,525MiB**(약 3.3GiB 중 46%) → 4GB 유지. Grafana 470(본체+보조 2), Prometheus 363, ArgoCD 합 약 300, Loki 51, Alloy 노드마다 51~66, alloy-events 46. 앱 노드 166(계산 없을 때) |
+| 참고 | metrics-server가 없어 `kubectl top` 안 됨 → Prometheus로 잰다. Loki 이미지에 `wget` 없음 → port-forward로 API 조회 |
+| 남은 확인 | 껐다 켠 뒤 이전 로그 조회(끄기 직전 로그 포함) |
 - Alloy는 메트릭·로그·트레이스를 모두 모을 수 있다(트레이스는 앱이 OTLP로 보내야 함, Beyla(eBPF)는 앱 수정 없이 HTTP 지표 — lab-Q24 후보). 노드마다 둘 때 클러스터에 하나뿐인 대상은 클러스터링으로 나눠 긁는다.
 - 직접 운영(관리형 Grafana는 사용자당 월 9달러라 제외). 알림(Alertmanager)은 처음엔 끄고 화면부터.
 - 자리: 관리 노드(`pool=platform`)에 올린다(10-11장). 메모리 약 1.1~1.5GB 추가.
