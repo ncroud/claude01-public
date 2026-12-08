@@ -6,3 +6,4 @@ namespace: kube-system
 chart: aws-node-termination-handler
 repoURL: https://aws.github.io/eks-charts
 version: 0.21.0         # 2026-12-08 최신(앱 v1.19.0)
+allNodes: true         # 노드마다 도는 부품(DaemonSet): nodeSelector 검사에서 뺌(config.py copies)

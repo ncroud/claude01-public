@@ -29,6 +29,9 @@ for r in eks-cluster eks-node lbc external-dns loki ci $APPS; do
 done
 LOKI_BUCKET=$(aws cloudformation describe-stacks --region $R --stack-name $NAME-base --query "Stacks[0].Outputs[?OutputKey=='LokiBucketName'].OutputValue" --output text 2>/dev/null)
 has "S3 로그 버킷(Loki)" aws s3api get-bucket-location --bucket "${LOKI_BUCKET:-none}" --query LocationConstraint --output text
+# 값 일치(lab-D032): Git loki/values.yaml의 버킷 이름(손으로 씀)이 base 스택이 만든 버킷과 같은가. 다르면 로그가 저장되지 않는다
+GIT_BUCKETS=$(python3 -c 'import sys,yaml; b=yaml.safe_load(open(sys.argv[1]))["loki"]["storage"]["bucketNames"]; print(" ".join(sorted(set(b.values()))))' "$here/../../cluster/platform/loki/values.yaml" 2>/dev/null)
+[[ -n $LOKI_BUCKET && $GIT_BUCKETS == "$LOKI_BUCKET" ]] && ok "Loki 버킷 이름 Git = base 스택" || bad "Loki 버킷 이름: Git loki/values.yaml($GIT_BUCKETS) ≠ base 스택(${LOKI_BUCKET:-없음})"
 has "VPC $NAME" aws ec2 describe-vpcs --region $R --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text
 q "ELB 태그 서브넷" aws ec2 describe-subnets --region $R --filters Name=tag:kubernetes.io/role/elb,Values=1 Name=tag:Service,Values=$NAME --query 'length(Subnets)' --output text \
   && { [[ $out -ge 2 ]] && ok "ELB 태그 서브넷 ${out}개" || bad "ELB 태그 서브넷: ${out}개(2개 필요)"; }

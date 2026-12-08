@@ -5,3 +5,4 @@ namespace: monitoring
 chart: alloy
 repoURL: https://grafana.github.io/helm-charts
 version: 1.16.0         # 2026-12-08 최신(Alloy v1.22.0)
+allNodes: true         # 노드마다 도는 부품(DaemonSet): nodeSelector 검사에서 뺌(config.py copies)

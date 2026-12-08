@@ -13,7 +13,7 @@ up.sh·down.sh·check-keep.sh·CI는 이 파일만 통해 값을 읽는다.
   python3 config.py params <앱> <data|edge|app>   # 스택 매개변수 KEY=VAL(한 줄에 하나)
   python3 config.py describe <앱>            # 이 앱의 구성 표
   python3 config.py gen                      # 앱마다 생성 파일 갱신: README.md "구성" 칸, base/05-networkpolicy.yaml
-  python3 config.py check                    # 형식 검사 + README 최신 + external-dns 일치(CI·up.sh 첫 단계)"""
+  python3 config.py check                    # 형식 검사 + README 최신 + external-dns 일치 + 값 복사본 일치(lab-D032)(CI·up.sh 첫 단계)"""
 import copy, pathlib, re, sys
 import yaml
 
@@ -21,6 +21,9 @@ SVC = pathlib.Path(__file__).resolve().parents[1]
 PLATFORM = SVC / "settings.yaml"
 APPS = SVC / "cluster" / "apps"
 EXTDNS = SVC / "cluster" / "platform" / "external-dns" / "values.yaml"
+PLATDIR = SVC / "cluster" / "platform"
+REGION = re.compile(r"\b(?:us|eu|ap|sa|ca|me|af|il|mx)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-[0-9]\b")
+POOL = "app-bird-3/pool: platform"
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 ZONE = re.compile(r"^Z[A-Z0-9]{5,31}$")
@@ -166,6 +169,35 @@ def errors(pf: dict, apps: dict) -> list:
         web = a["aws"].get("web") or {}
         if web.get("originDomain") and not web["originDomain"].startswith("origin-"): e.append(f"{n}: web.originDomain은 origin-으로 시작(ALB 원본 이름 규칙, 상용 이름과 구분)")
         if web.get("hostedZoneId") and web["hostedZoneId"] not in zf: e.append(f"{n}: external-dns values.yaml에 --zone-id-filter={web['hostedZoneId']} 추가 필요")
+    return e + copies(pf, apps)
+
+
+def copies(pf: dict, apps: dict) -> list:
+    """값 일치(lab-D032): settings.yaml·app.yaml 값이 손으로 쓴 파일에 복사된 곳이 같은지."""
+    e = []
+    # 리전: cluster/ 아래 yaml에 적힌 AWS 리전은 모두 settings.yaml region
+    #   (앱 설정 settings.<앱>.json은 앱 화면 문구라 제외: make-settings.sh --check가 따로 검사)
+    for f in sorted((SVC / "cluster").rglob("*")):
+        if f.suffix not in (".yaml", ".yml") or not f.is_file(): continue
+        for r in sorted(set(REGION.findall(f.read_text()))):
+            if r != pf["region"]: e.append(f"{f.relative_to(SVC)}: 리전 {r} ≠ settings.yaml region {pf['region']}")
+    # 원본 도메인: 앱 Ingress의 host·external-dns hostname은 app.yaml web.originDomain
+    for n, a in apps.items():
+        od = (a["aws"].get("web") or {}).get("originDomain")
+        if not od: continue
+        for f in sorted((APPS / n).rglob("*.yaml")):
+            for d in yaml.safe_load_all(f.read_text()):
+                if not isinstance(d, dict) or d.get("kind") != "Ingress": continue
+                hs = [r.get("host") for r in d.get("spec", {}).get("rules") or []]
+                h = (d.get("metadata", {}).get("annotations") or {}).get("external-dns.alpha.kubernetes.io/hostname")
+                for x in hs + ([h] if h else []):
+                    if x != od: e.append(f"{f.relative_to(SVC)}: Ingress 이름 {x} ≠ app.yaml web.originDomain {od}")
+    # 플랫폼 부품 자리: 관리 노드(nodeSelector). 노드마다 도는 부품은 component.yaml allNodes: true
+    for c in sorted(PLATDIR.glob("*/component.yaml")):
+        if (yaml.safe_load(c.read_text()) or {}).get("allNodes"): continue
+        v = c.parent / "values.yaml"
+        if not v.exists() or POOL.replace(" ", "") not in v.read_text().replace(" ", ""):
+            e.append(f"{v.relative_to(SVC)}: nodeSelector {{ {POOL} }} 없음(관리 노드에 둠. 노드마다 도는 부품이면 component.yaml에 allNodes: true)")
     return e
 
 

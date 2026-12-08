@@ -2,6 +2,8 @@
 # 읽는 곳: ops/config.py 하나(up.sh·down.sh·check-keep.sh·CI가 이것을 통해 읽음). 템플릿에는 값을 두지 않는다.
 # 보기: python3 services/app-bird-3/ops/config.py show
 # null = "정하지 않음" (아래 각 줄의 설명대로 처리)
+# 값 일치(lab-D032): 여기 둔 값은 ① up.sh가 스택에 넘김 ② config.py gen이 파일 생성 ③ config.py check가 복사본 비교 중 하나로 맞춘다.
+#   새 키를 넣을 때 셋 중 어느 경로인지 함께 정한다. 경로가 없는 값은 넣지 않는다(근거 표 infra/infrastructure.md 10-15).
 
 name: app-bird-3                 # 자원 이름 앞부분·스택 이름·클러스터 이름
 region: ap-northeast-2

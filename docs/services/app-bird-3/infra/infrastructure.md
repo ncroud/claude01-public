@@ -667,3 +667,24 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 **관리 노드 갑자기 종료 재시험(실험 11)**: 서비스 끊김 0, CoreDNS 재배치 정상, HPA는 metrics-server가 없는 동안 파드 수 유지, **Loki 로그 유실 0**(종료 절차 중 `flush_on_shutdown`으로 S3에 올림 + 앱 노드 Alloy 재시도). 전원이 갑자기 나가는 장애는 종료 절차가 없어 최대 약 20분 유실 한계는 그대로.
 
 **502 재현 시험 2회째(lab-Q38)**: 90초 쉰 뒤 동시 4 × 4회 16건 모두 200, 재현 안 됨(실험 6).
+
+### 10-15. 값 일치: `settings.yaml` 값이 어디로 가고 어떻게 맞추나 (lab-D032, 2026-12-08)
+목적(사용자): `settings.yaml`은 공통값을 모아 빠뜨리지 않고 일치성을 높이려는 것. 그래서 기준 값마다 "맞추는 경로"를 하나씩 정하고, 경로가 없으면 넣지 않는다.
+
+| 값 | 기준 | 복사된 곳 | 맞추는 경로 | 어긋나면 |
+|---|---|---|---|---|
+| `network.*`, `cluster.*`, `tags` | `settings.yaml` | CloudFormation 매개변수 | ① `up.sh`가 켤 때마다 넘김 | — |
+| 앱 도메인·영역·비밀 헤더 SSM 위치 | `app.yaml` | 앱 스택, `install.sh` | ① `up.sh`·`install.sh`가 읽어 넘김 | — |
+| `networkPolicy`, 앱 `allowFrom` | `settings.yaml`, `app.yaml` | `base/05-networkpolicy.yaml`, 앱 README 구성 칸 | ② `config.py gen` + check "최신인가" | — |
+| `appDefaults.web.hostedZoneId` | `settings.yaml` | `platform/external-dns/values.yaml` `--zone-id-filter` | ③ `config.py check` | 레코드가 안 생김 |
+| `region` | `settings.yaml` | LBC·external-dns·Loki `values.yaml`, 앱 `AWS_REGION` | ③ `config.py check`: `cluster/` 아래 yaml의 AWS 리전이 모두 같은지(앱 화면 문구 `settings.<앱>.json`은 제외) | ALB·S3 실패 |
+| `web.originDomain` | `app.yaml` | 앱 Ingress `host`, external-dns `hostname` 주석 | ③ `config.py check` | 인증서·DNS가 다른 이름 → `/api` 끊김 |
+| 플랫폼 부품 자리(관리 노드) | 규칙 | `platform/*/values.yaml` `nodeSelector` | ③ `config.py check` 누락 검사. 노드마다 도는 부품은 `component.yaml` `allNodes: true`(alloy, aws-node-termination-handler) | 앱 노드 자리를 차지 |
+| Loki 버킷 이름 | base 스택이 만든 버킷(이름에 무작위 꼬리) | `platform/loki/values.yaml` | `check-keep pre`(AWS를 봐야 앎) | 로그가 저장되지 않음 |
+| Karpenter NodePool·EC2NodeClass | `settings.yaml`(8단계에서 키 추가) | 생성 파일 | ② `config.py gen` | — |
+
+두는 것(경로 없음, 일부러): Git 저장소 주소(ArgoCD 파일 3개·`install.sh`, 바뀔 일 없음), 노드 라벨 이름(10여 곳, 바뀔 일 없음 → 누락 검사만), 파드 CPU·메모리·KEDA 최소·최대(`03-deployment.yaml`·`06-scaledobject.yaml` 한 곳이 기준, 앱이 늘면 `app.yaml`로), 차트 `values.yaml` 나머지.
+
+보장 범위: `check`는 **Git 파일**만 본다. Git → 클러스터는 ArgoCD(Synced·자동 되돌림), `settings.yaml` → AWS는 `up.sh`가 켤 때 맞춘다. 켜져 있는 동안 콘솔에서 직접 바꾼 것(드리프트)은 보지 않는다.
+
+확인(2026-12-08): 실제 저장소 `check` 통과. 복사본에 일부러 틀린 리전(LBC `eu-west-1`), 틀린 Ingress 이름(`origin-xx`), KEDA `nodeSelector` 삭제를 넣으니 세 가지 모두 ❌로 잡음. `check-keep` 문법 검사 통과(Loki 비교는 다음 `check-keep pre`에서 실제 확인).

@@ -10,7 +10,7 @@
 
 - **커스터마이징**: `appDefaults`의 키(`ecrKeepImages`, `web.hostedZoneId`)는 앱 `aws:`에 같은 키를 쓰면 그 앱만 바뀐다. 클러스터 전체 값(리전·노드 등)은 앱별로 바꿀 수 없다(클러스터가 하나).
 - 보기: `python3 services/app-bird-3/ops/config.py show` — 최종 값과 "← 공통 기본값" 표시.
-- 검사: `config.py check`(CI·up.sh 첫 단계). 형식, arm64 노드, 앱 키, external-dns 일치, 앱 README 최신.
+- 검사: `config.py check`(CI·up.sh 첫 단계). 형식, arm64 노드, 앱 키, external-dns 일치, 앱 README 최신, 값 복사본 일치(리전·원본 도메인·플랫폼 nodeSelector, lab-D032).
 - 이번 한 번만: 환경 변수 `K8S_VERSION`, `APP`.
 - 이름 `app-bird-3`는 자원 이름에 박혀 있는 정체성이라 바꾸는 값이 아니다(바꾸면 다른 플랫폼).
 
