@@ -4,14 +4,23 @@
 # 쿠버네티스 이벤트는 한 곳에서만 모아야 중복이 없어서 별도 부품 alloy-events(파드 1개)가 맡는다.
 controller:
   type: daemonset
+  volumes:
+    extra:
+      - name: alloy-data
+        hostPath: { path: /var/lib/alloy, type: DirectoryOrCreate }
 
 alloy:
   resources:
     requests: { cpu: 20m, memory: 64Mi }
     limits: { memory: 192Mi }
+  # 읽은 위치(positions)를 노드 디스크에 저장 → Alloy가 교체돼도 처음부터 다시 읽지 않음(중복 없음). 사용자 2026-12-08
+  storagePath: /var/lib/alloy
   mounts:
     varlog: true                 # /var/log(파드 로그 파일) 읽기 전용
     dockercontainers: false
+    extra:
+      - name: alloy-data
+        mountPath: /var/lib/alloy
   extraEnv:
     - name: NODE_NAME
       valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
@@ -77,5 +86,9 @@ alloy:
       loki.write "default" {
         endpoint {
           url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+          // Loki가 멈춘 동안(관리 노드 교체 등) 약 20분 재시도. 그동안 로그는 노드 파일에 남아 있음. 사용자 2026-12-08
+          min_backoff_period  = "500ms"
+          max_backoff_period  = "1m"
+          max_backoff_retries = 25
         }
       }

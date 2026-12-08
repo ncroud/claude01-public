@@ -34,7 +34,8 @@ loki:
     # S3에 더 자주 올린다(사용자 2026-12-08): 관리 노드(스팟 1대)가 사라질 때 잃는 양을 몇 분치로 줄인다.
     # 기본값(조각을 최대 1~2시간 모음)보다 S3 요청이 늘지만 월 몇십 원 수준.
     chunk_idle_period: 5m        # 5분간 새 줄이 없는 흐름은 올림
-    max_chunk_age: 15m           # 계속 쓰이는 흐름도 15분마다 올림
+    max_chunk_age: 20m           # 계속 쓰이는 흐름도 20분마다 올림(사용자 2026-12-08: 20분)
+    flush_on_shutdown: true      # 정상 종료(교체·스팟 예고 drain) 때 메모리 내용을 S3에 올리고 끝냄 → WAL(emptyDir)이 사라져도 유실 거의 0
     chunk_retain_period: 30s
   pattern_ingester: { enabled: false }
   ruler: { enable_api: false }
@@ -45,6 +46,7 @@ singleBinary:
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 768Mi }
+  terminationGracePeriodSeconds: 60   # 종료 때 S3 올릴 시간(스팟 예고 2분 안)
   persistence:
     enabled: false               # WAL은 emptyDir: 관리 노드(스팟 1대)가 바뀌면 S3에 아직 안 올린 몇 분치는 잃음(Prometheus와 같은 판단)
   extraVolumes:
