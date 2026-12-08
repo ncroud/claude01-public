@@ -1,6 +1,6 @@
 # app-bird-3 (앱을 담는 EKS 실습 플랫폼)
 
-> 상태: **제안(설계)** | 위치: `docs/services/app-bird-3/` | 2026-12-03 대화로 정한 구성. 코드·스택은 아직 없다.
+> 상태: **운영(구축 중)** | 위치: `docs/services/app-bird-3/` | 2026-12-03 설계 → 1~6·9단계 완료, 7(관측)·8(Karpenter) 진행. 현재 단계는 `checklist.md`, 열린 질문은 `open-items.md`.
 
 - 서비스 코드: `lab` (결정 `lab-D`, 질문 `lab-Q`)
 - 계정: 관리 계정(app-bird-2와 같은 계정, 서울). 작업 전에 항상 확인(작업 원칙 13)
@@ -14,7 +14,7 @@
 2. **재현성**: 수동 설치 → 기록 → CloudFormation 템플릿화 → 삭제 → 재생성 → 같은 동작 확인. 데이터는 다시 만드는 스택에 두지 않는다.
 
 ## 다음 할 일
-- 설계 검토 후 1단계(ECR, 이미지 빌드) 수동 설치. `checklist.md` 참조.
+- 8단계 Karpenter 클러스터 시험(`infra/infrastructure.md` 10-16), 관측 마무리(lab-Q40 MARKER 확인, Q38 대시보드). 순서는 `checklist.md`.
 
 ## 이 서비스에 적용되는 공통 결정
 - D-001 서브도메인 분리, D-003 Lambda → 파드 전환 염두, D-007 Git 관리, D-012 도메인·인증서.
@@ -32,11 +32,12 @@
 | `infra/infrastructure.md` | 인프라 | 구성도, 스택 분리, CI/CD, 관측, 확장, 비용, 권한 |
 | `infra/runbook.md` | 인프라 | 만들기·지우기 순서, 멱등 스크립트 규칙 |
 | `infra/experiments.md` | 인프라 | 클러스터 실험 기록(날짜별, 수행한 명령·결과·판단) |
+| `infra/troubleshooting.md` | 인프라 | 겪은 오류와 해결(번호별) |
 - 앱 코드는 app-bird-2 것을 그대로 쓰므로 `fe/`, `be/` 문서는 두지 않는다. 앱 쪽 문서는 `services/app-bird-2/prd.md`를 본다.
 
 ## 문서 관계
 | 문서 | 역할 | 상태 | 근거로 삼는 문서 | 이 문서를 근거로 하는 문서 | 관련 결정 |
 |---|---|---|---|---|---|
 | `prd.md` | 전체 요구사항 | 제안 | 사용자 요구(2026-12-03 대화) | `infra/infrastructure.md`, `infra/runbook.md` | lab-D001~lab-D012 |
-| `infra/infrastructure.md` | 구성·비용·권한 | 제안 | `prd.md` | `infra/runbook.md`, `checklist.md` | lab-D004~lab-D012 |
-| `infra/runbook.md` | 절차 | 제안 | `infra/infrastructure.md` | `checklist.md` | lab-D010, lab-D011 |
+| `infra/infrastructure.md` | 구성·비용·권한 | 운영 | `prd.md` | `infra/runbook.md`, `checklist.md` | lab-D004~lab-D012 |
+| `infra/runbook.md` | 절차 | 운영 | `infra/infrastructure.md` | `checklist.md` | lab-D010, lab-D011 |

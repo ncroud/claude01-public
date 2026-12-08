@@ -70,7 +70,7 @@ cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
 ```bash
 cd ~/claude01 && bash services/app-bird-3/ops/down.sh
 ```
-- 단계: apps(ApplicationSet 삭제 → ALB 정리 시작) → alb(0개 대기) → dns(`origin-<앱>` 레코드 삭제 확인) → cluster(스택 삭제) → check(`check-keep.sh post`, 남을 위험 0개).
+- 단계: apps(ApplicationSet 삭제 → ALB 정리 시작) → alb(0개 대기) → karpenter(Karpenter 앱 노드 삭제, 0대 대기) → dns(`origin-<앱>` 레코드 삭제 확인) → cluster(스택 삭제) → check(`check-keep.sh post`, 남을 위험 0개).
 - **손**: 오래 끌 때는 배포 키를 지운다(lab-D020): GitHub `claude01` → Settings → Deploy keys → `argocd-app-bird-3` 삭제(이것만으로 키가 저장소를 못 엶). SSM `/app-bird-3/argocd/deploy-key`는 남겨 두면 다음에 1장 명령으로 같은 키를 다시 등록할 수 있고, 지우면 4-5 B로 새로 만든다. 곧 다시 켤 거면 둘 다 남겨 둔다.
 - 남는 것(보존): base·data·edge·app 스택(무료이거나 월 1달러 미만). 지우려면 사용자 허락 후, Retain 자원(S3, DynamoDB, ECR)은 따로 판단한다.
 

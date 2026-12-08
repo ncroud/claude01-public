@@ -32,14 +32,14 @@ CloudShell에 PyYAML이 없으면 한 번: `pip3 install --user pyyaml` (`config
 |---|---|---|---|---|
 | check | 값 검사 + check-keep pre | | apps | ApplicationSet apps 삭제 |
 | base | base 스택 | | alb | ALB 0개 대기(최대 5분) |
-| data | 앱별 테이블·ECR | | dns | origin 레코드 삭제 확인 |
-| edge | 앱별 us-east-1 인증서(web만) | | cluster | cluster 스택 삭제 |
-| app | 앱별 역할·CloudFront | | check | check-keep post |
-| cluster | EKS(15~20분) | | | |
-| kubeconfig | 연결 + 노드 Ready | | | |
-| argocd | install.sh | | | |
-| admin | 관리자 자동 등록(`admin: true`) | | | |
-| verify | /api/health 200, ALB 직접 접속 차단 | | | |
+| data | 앱별 테이블·ECR | | karpenter | Karpenter 앱 노드 0대 대기(최대 5분) |
+| edge | 앱별 us-east-1 인증서(web만) | | dns | origin 레코드 삭제 확인 |
+| app | 앱별 역할·CloudFront | | cluster | cluster 스택 삭제 |
+| cluster | EKS(15~20분) | | check | check-keep post |
+| kubeconfig | 연결 + 노드 Ready | |  |  |
+| argocd | install.sh | |  |  |
+| admin | 관리자 자동 등록(`admin: true`) | |  |  |
+| verify | /api/health 200, ALB 직접 접속 차단 | |  |  |
 
 ## 옵션 (up·down 같음)
 ```bash

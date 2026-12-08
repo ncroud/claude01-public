@@ -24,7 +24,7 @@
 - `origin-lab`은 사용자에게 보이지 않는 내부 이름이다. CloudFront 원본 설정을 한 번 만들고 바꾸지 않기 위해, 그리고 CloudFront → ALB 구간 HTTPS 인증서를 받기 위해 둔다.
 
 ## 2. 스택 분리 (lab-D008)
-> 다중 앱 설계(lab-D022, 10장)로 바뀐다: `lab-base`에서 앱별 자원(ECR·테이블·CloudFront 등)을 앱 스택으로 뺀다. 아래 표는 처음 계획(앱 1개)이며, 템플릿을 쓸 때 10-2장 구성으로 옮긴다.
+> **이 장(2, 2-1)은 처음 계획(2026-12-03, 앱 1개)이다. 지금 스택·역할 위치는 10-2장**이 기준이다. 달라진 것: 스택 이름은 `app-bird-3-*`, 역할(클러스터·노드·LBC·external-dns·Loki·Karpenter)은 base 스택(유지), cluster 스택은 Pod Identity **연결**만, CI 역할 `app-bird-3-ci`는 손으로(runbook 0-3), Grafana 비밀번호는 `install.sh`가 무작위로 만듦(SSM 아님), Karpenter SQS·EventBridge는 안 씀(lab-D033), EKS 로그 그룹은 만들지 않음(`check-keep`이 "없거나 보존 기간 있음"을 확인).
 
 | 스택 | 리전 | 내용 | 수명 |
 |---|---|---|---|
@@ -32,7 +32,7 @@
 | `lab-base` | 서울 | VPC·서브넷·IGW·게이트웨이 엔드포인트, ECR, SQS 작업 큐·DLQ(4-1장), S3 프런트, S3 로그(수명 주기), DynamoDB(lab, TTL), CloudFront, Route 53 `lab` 레코드, ACM 서울(`origin-lab`), CI용 OIDC 역할 | 남겨 둠. 데이터 자원 `DeletionPolicy: Retain` |
 | `lab-cluster` | 서울 | EKS, 관리형 노드그룹, 클러스터·노드 IAM, Pod Identity 역할(앱, LB Controller, external-dns, Loki, Grafana), (Karpenter용 SQS·EventBridge) | **테스트 때마다 만들고 지움** |
 
-### 2-1. 누가 만드나 (최종 상태 기준)
+### 2-1. 누가 만드나 (처음 계획 기준, 지금은 10-2장)
 CloudFormation은 AWS 자원만 만든다. 학습 원칙상 2-1-3·2-1-4도 처음 한 번은 손으로 만든 뒤 템플릿으로 옮긴다(`infra/runbook.md` 3장).
 
 **2-1-1. 손으로, 한 번 (루트)**
@@ -131,8 +131,9 @@ app-bird-2를 가져올 때:
   |---|---|
   | 앱이 쓸 수 있는 CPU | 2 − 쿠버네티스 예약(약 0.07) − 시스템 파드(aws-node·kube-proxy·pod-identity-agent 등 약 0.15~0.2) ≈ **1.7** |
   | 앱 파드 | (2026-12-03) CPU 요청 1.5 / 상한 2, 메모리 330Mi → 노드 1대에 1개. **2026-12-06 확정으로 바뀜**: 동기 3·비동기 1·대기 1, CPU 요청 700m / 상한 2, 메모리 550Mi → 노드 1대에 2개(10-13장) |
-  | 3~6단계 | 관리형 노드그룹 `c7g.large` **2대**(앱 1개 + coredns·LB Controller·external-dns, 여유 1대) |
+  | 3~6단계 | (처음 계획) 관리형 노드그룹 `c7g.large` **2대**. 실제로는 1대로 시작(2026-12-04) |
   | 7단계 이후 | ArgoCD(약 1GB), Prometheus·Loki·Grafana(합쳐 수 GB)는 4GB 노드에 빠듯하다. 관측용 `m7g.large`(8GB) 1대를 더하거나 8단계 Karpenter가 고르게 한다 |
+  | **현재(2026-12-08)** | 관리 노드 t4g.medium 스팟 1대(ArgoCD·LBC·external-dns·관측·KEDA·Karpenter, 실측 1,525MiB/약 3.3GiB) + 앱 노드 c7g.large 스팟 1대(파드 2개) + Karpenter 앱 노드 최대 2대(lab-D033) |
   - `t4g`(버스트형)는 쓰지 않는다: 계산이 CPU를 계속 쓰면 크레딧이 바닥나 기본 성능(20%대)으로 묶이거나, 무제한 모드면 추가 요금이 붙는다.
   - 파드 동시 수를 바꾸면 이 표를 같이 고친다(계산 하나 = 코어 1개, 최대 약 150MB).
 - **설정(lab 덮어쓰기, 사용자 2026-12-03)**: app-bird-2 설정을 복사하지 않고 **lab에서 다른 값만** `services/app-bird-3/build/config/lab-overrides.yaml`에 적는다. `services/app-bird-3/build/config/apply_overrides.py`가 설정 도구가 만든 `settings.json`(과 브라우저용 `config.json`)에 그 값만 덮어쓴다. 없는 경로나 형식이 다른 값이면 멈춘다(오타 방지). 화면과 백엔드가 같은 파일을 쓴다.
@@ -280,7 +281,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 보관 | Loki 7일(compactor 삭제), S3 수명 주기 14일(안전장치) | 실습 로그는 짧게, 비용·삭제 누락 대비 |
 | 범위 | 모든 네임스페이스 + 쿠버네티스 이벤트(재시작·Pending·스케줄 실패) | 로그가 적어 거르는 이득보다 빠뜨리는 손해가 큼 |
 | 관리 노드 | t4g.medium(4GB) 그대로 먼저, 부족하면 키움 | 아래 "메모리 계산" |
-| Loki 형태 | SingleBinary 1개, 스키마 v13(TSDB), WAL emptyDir | 차트 기본의 memcached 캐시(GB 단위 요청)·gateway·canary·여러 부품은 끔. **S3에 자주 올림**: `chunk_idle_period` 5m, `max_chunk_age` 20m(기본은 1~2시간 모음), `ingester.wal.flush_on_shutdown` true(정상 종료 때 S3에 올리고 끝냄, 유예 60초. Loki 3.x는 wal 아래 — 처음에 ingester 바로 아래 둬서 설정 해석 실패, 2026-12-08 첫 시험에서 발견). Loki는 1개 유지(사용자 2026-12-08): 관리 노드가 1대라 2개를 둬도 노드가 사라지면 함께 죽음. 관리 노드 2대(다른 가용 영역)가 되면 2개 검토(열린 결말) |
+| Loki 형태 | SingleBinary 1개, 스키마 v13(TSDB), WAL 노드 디스크(hostPath, 처음 emptyDir → 아래 유실 대비 ②로 바꿈) | 차트 기본의 memcached 캐시(GB 단위 요청)·gateway·canary·여러 부품은 끔. **S3에 자주 올림**: `chunk_idle_period` 5m, `max_chunk_age` 20m(기본은 1~2시간 모음), `ingester.wal.flush_on_shutdown` true(정상 종료 때 S3에 올리고 끝냄, 유예 60초. Loki 3.x는 wal 아래 — 처음에 ingester 바로 아래 둬서 설정 해석 실패, 2026-12-08 첫 시험에서 발견). Loki는 1개 유지(사용자 2026-12-08): 관리 노드가 1대라 2개를 둬도 노드가 사라지면 함께 죽음. 관리 노드 2대(다른 가용 영역)가 되면 2개 검토(열린 결말) |
 | Alloy 형태 | **노드마다 DaemonSet**(자기 노드 `/var/log/pods` 파일 읽기) + **alloy-events Deployment 1개**(이벤트) | 사용자 2026-12-08. 처음 안(관리 노드 1개가 API로 모든 파드 읽기)보다 API 서버 부담 없음, 짧게 산 파드 로그도 덜 놓침, 노드가 늘어도 그대로. 대가: 노드마다 메모리 약 64Mi(+리로더 약 50Mi). 이벤트는 한 곳에서만 모아야 중복이 없어 따로 1개 |
 | 라벨 | namespace, pod, container, app, node(+ 이벤트 job) | 라벨이 많으면 Loki가 느려짐. `request_id`는 본문 검색 |
 | 저장 권한 | S3 `app-bird-3-loki-…`(base, Retain, 공개 차단·암호화·HTTPS 강제), 역할 `app-bird-3-loki`(base, 이 버킷만), Pod Identity `monitoring/loki`(cluster) | 키 없음. 노드 → S3는 게이트웨이 엔드포인트(전송비 없음) |
@@ -372,7 +373,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 ## 9. 확장 자리 (lab-D012)
 | 스택 | 붙는 방식 | AWS 쪽 | 클러스터 쪽 | 주의 |
 |---|---|---|---|---|
-| Karpenter | 앱·관측 노드를 필요할 때 생성(Spot) | 컨트롤러·노드 IAM, SQS, EventBridge, 서브넷 태그 | Helm, NodePool, EC2NodeClass | 관리형 노드그룹은 시스템용으로 작게 유지. 삭제 순서 |
+| Karpenter | 앱 노드를 필요할 때 생성(Spot) | 컨트롤러 역할, 서브넷 태그(1차는 SQS·EventBridge 안 씀, 노드 역할은 관리형과 같음, lab-D033) | Helm, NodePool, EC2NodeClass | 관리형 노드그룹은 시스템용으로 작게 유지. 삭제 순서 |
 | GPU | Karpenter GPU NodePool, 쓸 때만 | – | NVIDIA device plugin, taint | 시간당 약 $1 이상, GPU 할당량 증설 요청 |
 | STT·TTS 관리형 | Transcribe·Polly 호출 | 파드 IAM | – | 사용량 과금 |
 | STT·TTS 직접 | 모델 서버를 GPU 파드로 | 모델 파일 S3(`lab-base`) | Deployment | 큰 이미지 |
@@ -403,8 +404,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 ### 10-2. IaC 스택 (lab-D022)
 | 스택 | 리전 | 내용 | 수명 | 개수 |
 |---|---|---|---|---|
-| `app-bird-3-base` | 서울 | VPC·엔드포인트, CI 역할 | 유지 | 1 |
-| `app-bird-3-cluster` | 서울 | EKS, 노드, 애드온(프리픽스 위임), 플랫폼 역할, **Pod Identity 연결**(앱 목록을 받아 `Fn::ForEach`) | **켰다 껐다** | 1 |
+| `app-bird-3-base` | 서울 | VPC·서브넷·엔드포인트, 클러스터·노드 역할, 플랫폼 파드 역할(LBC·external-dns·Loki·Karpenter), Loki 로그 버킷, 노드 실행 템플릿 | 유지 | 1 |
+| `app-bird-3-cluster` | 서울 | EKS, 노드그룹 2개(앱·관리), 애드온(프리픽스 위임), **Pod Identity 연결**(플랫폼 4개 + 앱 목록 `Fn::ForEach`), 접근 항목 | **켰다 껐다** | 1 |
 | `app-bird-3-app-<앱>` | 서울 | 파드 역할, 원본 인증서(앱 도메인), (화면 있으면) S3·CloudFront·DNS | 쉽게 지움 | 앱마다 |
 | `app-bird-3-app-<앱>-data` | 서울 | 테이블, ECR(`DeletionPolicy: Retain`) | 보존 | 앱마다 |
 | `app-bird-3-app-<앱>-edge` | us-east-1 | CloudFront 인증서(화면 있는 앱만) | 쉽게 지움 | 앱마다 |
@@ -415,6 +416,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 3. Git에 AWS 고유값(ARN·계정 ID)을 적지 않는다. 인증서는 ALB Controller가 호스트로 찾고, 레지스트리는 설치 때 계산한다.
 4. Pod Identity 연결은 클러스터 스택에 둔다. 앱 목록의 기준은 **Git `cluster/apps/*` 폴더**(스크립트가 읽어 매개변수로 넘김).
 5. 컨트롤러가 만든 자원(ALB·DNS 레코드)은 클러스터를 지우기 전에 Ingress부터 지워 정리하고, ALB 0개를 확인한다.
+- 손으로 만드는 것: CI 역할 `app-bird-3-ci`(runbook 0-3), 사람 권한(lab-D013).
 - 도구는 CloudFormation 유지(lab-D006). 앱이 수십 개로 늘면 Terraform/CDK를 다시 검토.
 
 ### 10-3. 비용 (lab-D023)
@@ -427,7 +429,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 
 규칙
 6. 모든 자원에 태그 `Service=app-bird-3`, `App=<앱>`(공유 노드는 EKS 비용 분할 데이터로 앱별 확인).
-7. 파드 requests는 실제 사용량에 맞춘다: **calc CPU requests 1500m → 500m**(limits 2 유지).
+7. 파드 requests는 실제 사용량에 맞춘다: **calc CPU requests 1500m → 500m**(limits 2 유지). 2026-12-06 **700m**로 바뀜(노드당 2개, 10-12장·lab-Q37).
 8. lab 노드는 **최소 1개**로 시작(필요하면 2).
 9. 지운 뒤 확인: ALB 0, 연결 안 된 EIP 0, EC2 0.
 10. Spot은 Karpenter 단계에서 앱 노드에만, 시스템 노드는 온디맨드.
