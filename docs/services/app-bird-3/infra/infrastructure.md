@@ -298,6 +298,17 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 관리 노드 | 거의 0(재조정 권고 또는 ⑥ drain → ①). 멈춘 3~5분은 ④로 기다림 | **최대 20분치**(⑤): 예고 없는 장애만 남음(드묾) |
 | 클러스터 끄기 | 노드 그룹 삭제 때 drain → 거의 0 **예상(미확인, 첫 시험 때 확인)** | — |
 
+예고 없는 노드 소실(사용자 2026-12-08 논의). 종료 절차 없이 노드가 사라지는 경우만 "최대 20분치" 유실이 남는다(실험 11의 `terminate-instances`는 OS 종료 절차를 거쳐 유실 0).
+| 원인 | 누구 몫 | 대비 |
+|---|---|---|
+| AWS 호스트·AZ 장애, 전원 | AWS | 막을 수 없음 → 견디기: 8단계에서 관리 노드 2대(다른 AZ) + Loki 2개, 앱 노드 2대 이상(다른 AZ) |
+| 커널 패닉 | 우리 | 최신 AL2023 AMI 사용, 특권 파드 최소(NTH hostNetwork, Alloy) |
+| 노드 전체 메모리 고갈 | 우리 | 파드별 메모리 limit(완료), kube-reserved·축출 기준(EKS AMI 기본값) |
+| 노드 이상 감지·자동 복구 | 우리 | **없음**: 관리형 노드 그룹은 EC2 상태 검사 실패 때만 교체 → lab-Q42 |
+결론: 우리 쪽 대비를 잘하면 남는 하드웨어 장애는 AWS 장애이고, 그건 이중화로 견딘다.
+시험 아이디어(미정, lab-Q42): 관리 노드를 커널 강제 크래시로 종료 절차 없이 죽여 실제 유실량 측정.
+`kubectl debug node/<관리 노드> -it --image=busybox:1.36 --profile=sysadmin -- chroot /host sh -c 'echo c > /proc/sysrq-trigger'`
+
 메모리 계산(관리 노드, 설정 기준): 기존 예약 약 950Mi(Prometheus 400, Grafana 128, LB Controller 128, CoreDNS 70, 나머지) + Loki 256Mi + Alloy 64Mi + alloy-events 48Mi(+리로더 각 약 50Mi) ≈ 1.4GiB. 앱 노드에도 Alloy 약 114Mi(앱 파드 2개 1.1GiB와 함께 들어감) / 쓸 수 있는 약 3.3GiB. 단 **ArgoCD는 예약 0인데 실제 500~900Mi 추정** → 실제 사용 2~2.7GiB까지 가능. 켤 때 `kubectl top`으로 재고, 2GiB를 넘으면 `m7g.large`. ArgoCD에도 예약값을 넣는 것을 검토(열린 결말).
 
 적용 순서(AWS 반영은 사용자 허락 후): ① `lab-base` 스택 업데이트(버킷·역할 추가) ② 클러스터 켤 때 `lab-cluster`가 Pod Identity 연결 ③ 메인 병합 → ArgoCD가 `platform-loki`·`platform-alloy` 생성, Grafana에 Loki 데이터 소스. 확인: Grafana Explore `{namespace="app-bird-3"}`(앱 노드 Alloy), `{namespace="argocd"}`(관리 노드 Alloy), `{job="kubernetes-events"}`, S3에 조각 파일, **껐다 켠 뒤에도 이전 로그 조회**.
