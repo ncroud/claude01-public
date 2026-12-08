@@ -20,7 +20,7 @@ spec:
           policies:
             - { type: Pods, value: 2, periodSeconds: 60 }   # 한 번에 최대 2개(노드 하나 분량)
         scaleDown:
-          stabilizationWindowSeconds: 600    # 10분 낮게 유지돼야 줄임(작업 최대 300초보다 길게)
+          stabilizationWindowSeconds: 420    # 7분 낮게 유지돼야 줄임(작업 최대 300초보다 길게, 사용자 2026-12-08: 10분→7분)
           policies:
             - { type: Pods, value: 1, periodSeconds: 300 }  # 5분에 1개씩
   triggers:
