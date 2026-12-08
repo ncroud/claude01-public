@@ -649,6 +649,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 - **Git의 `replicas` 삭제**: 남겨 두면 ArgoCD(selfHeal)가 HPA가 바꾼 개수를 2로 되돌려 서로 다툰다. 개수 대신 규칙(ScaledObject)을 Git에 둔다(ArgoCD 권장 방식). `ignoreDifferences`는 Git에 실제와 다른 숫자가 남아 쓰지 않음.
 - **Karpenter 전 동작**: 3개째부터 노드 자리가 없어 Pending(비용 0, 요청 안 받음, ALB 대상 아님). 기존 2개는 그대로. 그동안 ArgoCD `lab`이 Progressing → 10분 넘으면 Degraded로 보일 수 있고 `FailedScheduling` 이벤트가 Loki에 남는다 → Karpenter 근거. Karpenter가 오면 바로 노드를 띄운다(그때 최대값 재검토).
 - **"동시 6 전에 새 노드 파드"는 CPU로 보장 못 함**: CPU는 2개 이상인지만 안다. 예상 지연 = 60초 + KEDA 15~30초 + 스팟 노드 60~90초 + 이미지·준비 20~40초 ≈ 3~3.5분. 그사이 몰려도 60초 안 처리(최악 4배)로 맞춰 둠. 정확히 "동시 4에서 늘리기"는 앱 수치(lab-Q24) 필요.
+- **적용 결과(실험 9)**: KEDA 설치 전에 `replicas` 삭제가 먼저 반영돼 파드가 5초 동안 1개였다가 HPA가 2로 되돌림(요청 없어 영향 없음). 이제 KEDA는 켤 때 함께 뜨므로 재발하지 않는다. `projects.yaml`은 `install.sh`만 적용하므로 켜진 클러스터에 저장소·네임스페이스를 더하면 손으로 `kubectl apply`.
 - 적용 순서 주의: `replicas`를 지운 커밋이 적용되는 순간 잠깐 1개가 될 수 있어 ScaledObject를 같은 커밋에 둔다. KEDA CRD가 없으면 `lab` 동기화가 실패하고 재시도하므로 KEDA(platform)가 먼저 떠야 한다.
 
 **502 재현 시험 2회째(lab-Q38)**: 90초 쉰 뒤 동시 4 × 4회 16건 모두 200, 재현 안 됨(실험 6).

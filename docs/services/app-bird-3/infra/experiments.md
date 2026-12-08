@@ -482,7 +482,30 @@ avg_over_time({namespace="app-bird-3"} | json | fields_kind="calc" | line_format
 max_over_time({namespace="app-bird-3"} | json | fields_kind="calc" | line_format "{{.fields_summary}}" | json | async="true" | unwrap gbSec [5m]) by (pod)
 ```
 
+### 실험 9. KEDA 적용과 `replicas` 삭제 때 파드 수
+**목적**: KEDA를 설치하고 ScaledObject를 적용할 때, Git에서 `replicas`를 지운 영향이 있는지 본다.
+
+**명령**
+```bash
+cd ~/claude01 && git pull && kubectl apply -f services/app-bird-3/cluster/argocd/projects.yaml
+kubectl -n argocd get applications platform-keda lab
+kubectl -n argocd annotate application platform-keda argocd.argoproj.io/refresh=hard --overwrite
+kubectl -n keda get pods -o wide; kubectl -n argocd get applications platform-keda lab
+kubectl -n app-bird-3 get scaledobject,hpa,deploy
+kubectl -n app-bird-3 get events --sort-by=.lastTimestamp | grep -iE 'scaled|replica|killing|SuccessfulRescale' | tail -10
+```
+
+**결과**
+- `projects.yaml` 적용 전에는 `platform-keda`가 `Unknown`(권한 없음), `lab`은 `OutOfSync`(ScaledObject 종류를 모름, 파드 2개 그대로). 적용 후 강제 새로 고침으로 KEDA 설치 시작, 약 1분 반 뒤 KEDA 파드 3개 Running(관리 노드, operator는 시작 때 1번 재시작), `platform-keda`·`lab` 모두 `Synced/Healthy`.
+- 이벤트 순서: `Scaled down replica set api-… from 2 to 1`(파드 1개 정상 종료 시작) → **5초 뒤** HPA `New size: 2; reason: Current number of replicas below Spec.MinReplicas` → 새 파드 생성.
+- 최종: ScaledObject READY True·ACTIVE True(cpu 기준은 늘 ACTIVE로 표시), HPA `cpu: 0%/100%`, 최소 2·최대 6·현재 2, Deployment 2/2.
+
+**판단**
+- 예상한 부작용이 실제로 났다. ArgoCD가 `replicas` 필드를 지우자 쿠버네티스가 기본값 1로 줄였고, HPA가 5초 뒤 2로 되돌렸다. 요청이 없던 때라 영향은 없었다.
+- 원인: ScaledObject를 같은 커밋에 넣었지만 KEDA가 아직 없어 HPA가 늦게 생겼다. 다음부터는 KEDA가 클러스터를 켤 때 함께 뜨므로(플랫폼 부품) 같은 일은 없다. 새로 `replicas`를 지울 때는 **KEDA(HPA)가 먼저 있는지 확인**한다.
+- `projects.yaml`은 ArgoCD가 Git에서 가져가지 않고 `install.sh`가 켤 때 적용한다. 켜진 클러스터에 차트 저장소·네임스페이스를 추가하면 손으로 한 번 `kubectl apply`해야 한다.
+
 ### 이 날의 설정 변경(실험 근거로 반영)
 - metrics-server 추가(실험 1).
-- KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합까지 했고 클러스터 적용(`projects.yaml` 적용)은 아직.
+- KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합 뒤 클러스터에 적용(실험 9).
 - `check-keep.sh`에 Loki 역할·로그 버킷 점검 추가.
