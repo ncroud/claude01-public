@@ -116,6 +116,38 @@ Resources:
         - { Key: Env, Value: lab }
         - { Key: App, Value: !Ref AppName }
 
+  # CloudFront 표준 로그(lab-Q38: 502마다 원인 종류 x-edge-detailed-result-type). 기존 방식이라 ACL 켬(BucketOwnerPreferred),
+  # CloudFront가 배포 갱신 때 로그 전달 계정 권한을 버킷 ACL에 스스로 넣는다. 14일 뒤 자동 삭제(Loki S3와 같음)
+  LogBucket:
+    Type: AWS::S3::Bucket
+    Condition: HasWeb
+    Metadata:
+      cfn-lint: { config: { ignore_checks: [W1031] } }   # FrontendBucketName은 화면 없는 앱에서 비어 있음(그때는 HasWeb로 안 만듦)
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${FrontendBucketName}-cflogs"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerPreferred
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-14d
+            Status: Enabled
+            ExpirationInDays: 14
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+        - { Key: App, Value: !Ref AppName }
+
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Condition: HasWeb
@@ -199,6 +231,10 @@ Resources:
         Comment: !Sub app-bird-3 ${AppName}
         Aliases: [!Ref Domain]
         DefaultRootObject: index.html
+        Logging:
+          Bucket: !GetAtt LogBucket.DomainName
+          Prefix: cloudfront/
+          IncludeCookies: false
         PriceClass: PriceClass_200
         HttpVersion: http2
         ViewerCertificate:
@@ -293,6 +329,9 @@ Outputs:
   DistributionId:
     Condition: HasWeb
     Value: !Ref Distribution
+  LogBucketName:
+    Condition: HasWeb
+    Value: !Ref LogBucket
   DistributionDomain:
     Condition: HasWeb
     Value: !GetAtt Distribution.DomainName
