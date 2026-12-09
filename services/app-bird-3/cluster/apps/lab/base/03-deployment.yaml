@@ -38,7 +38,8 @@ spec:
             - weight: 100
               preference:
                 matchExpressions:
-                  - { key: karpenter.sh/nodepool, operator: DoesNotExist }
+                  # karpenter.sh/nodepool DoesNotExist는 Karpenter가 파드를 아예 무시해 늘리기가 막힘(12-09 실험 15). 노드그룹 이름은 cluster.yaml NodeGroup과 같게
+                  - { key: eks.amazonaws.com/nodegroup, operator: In, values: [app-bird-3-system] }
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532    # distroless nonroot. 이미지 USER가 이름(nonroot)이라 숫자로 적어야 kubelet이 root 아님을 확인한다(2026-12-04 CreateContainerConfigError)

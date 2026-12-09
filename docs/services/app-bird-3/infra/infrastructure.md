@@ -702,7 +702,7 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 노드 종류 | `cluster.nodeTypes` 따름(c7g·m7g·c6g large), 스팟, arm64 | 사용자: xlarge 뺌. 같은 크기라 파드 수 계산이 같음, 값은 한 곳(lab-D032) |
 | CPU 상한 | 4코어 | large 2대 → 앱 파드 2 + 4 = 6 = KEDA 최대 |
 | 합치기 | **WhenEmptyOrUnderutilized, 5분**(처음 WhenEmpty, 사용자 2026-12-08 바꿈) | 빈 노드를 지우고, 덜 쓰인 Karpenter 노드의 파드는 다른 노드(노드그룹 포함) 남는 자리로 옮긴 뒤 지움. 상태가 5분 그대로일 때만, 한 번에 1대. 스팟끼리 바꾸기는 기본값이 꺼져 있어 지우기만 |
-| 앱 파드 자리 | 노드그룹 노드 선호(`karpenter.sh/nodepool` 없는 노드, preferred) | 자리가 있으면 노드그룹 먼저 → 옮기는 일 자체가 줄어듦. 강제가 아님 |
+| 앱 파드 자리 | 노드그룹 노드 선호(`eks.amazonaws.com/nodegroup In [app-bird-3-system]`, preferred. 처음 쓴 `karpenter.sh/nodepool DoesNotExist`는 Karpenter가 파드를 무시해 늘리기를 막아 12-09 바꿈, 실험 15) | 자리가 있으면 노드그룹 먼저 → 옮기는 일 자체가 줄어듦. 강제가 아님 |
 | 스팟 중단 알림(SQS·EventBridge) | 안 씀(A안) | 늘리고 줄이는 데 필요 없음. 중단 예고는 termination-handler(DaemonSet이라 Karpenter 노드에도 자동) |
 
 만든 것:

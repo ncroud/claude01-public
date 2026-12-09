@@ -631,3 +631,18 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
   - `infrastructure.md` 10-16 "스팟 회수 때 노드 종류별 차이와 합치기"에서 예상한 흐름이 그대로 일어남: 재조정 권고 없이 2분 예고만 옴 → Karpenter 노드가 먼저 뜸 → 약 5분 뒤 합치기가 파드를 노드그룹 노드로 돌려놓고 Karpenter 노드를 지움. Karpenter 노드 비용은 약 7분.
   - 앱 파드 2개가 회수된 한 노드에 함께 있어, 예고부터 새 노드에 파드가 뜰 때까지(약 1분 안팎) 앱이 잠깐 멈췄을 수 있음(응답 기록 미확인). 파드를 두 노드에 나누는 것은 노드 2대 이상일 때만 의미가 있어 지금(앱 노드 1대)은 그대로 둠.
   - 같은 날 켠 지 14분 만에 회수됨 → 스팟 회수가 드물지 않음. 로그(Loki)는 관리 노드라 영향 없음.
+
+### 실험 15. Karpenter 늘리기 1차: 3번째 파드를 Karpenter가 무시(선호 규칙 탓) → 규칙 바꿔 해결
+- 목적: 부하로 KEDA가 늘린 파드를 Karpenter가 새 노드에 올리는지(10-16 시험 계획 1단계).
+- 명령: `bash ~/tmp-cpu-load.sh 6 480`(02:36~02:44 UTC) → 파드·nodeclaim·Karpenter 로그 조회.
+- 결과 1(앱): 02:37 KEDA 2 → 3, 3번째 파드 `Insufficient cpu`로 Pending. **Karpenter 로그에 이 파드가 10분 넘게 한 번도 안 나옴**, 오류도 없음, nodeclaim 0개. CPU 상한(4) 사용 0. 앱 노드 CPU 103%, 파드당 약 975m, 계산 약 19초. 동시 6에서 503이 간간이(파드당 SYNC 3 × 2 = 6 한도에 겹칠 때 즉시 거절, 설계대로).
+- 결과 2(시험 파드, `default` 네임스페이스, pause, 앱과 같은 nodeSelector):
+| 파드 | 선호 규칙 | 결과 |
+|---|---|---|
+| B | `karpenter.sh/nodepool DoesNotExist`(앱과 같음) | 약 40초 Pending, Karpenter 무시 |
+| A | 없음 | 즉시 `found provisionable` → 2초 뒤 c6g.large 스팟 nodeclaim, Running |
+| C | `eks.amazonaws.com/nodegroup In [app-bird-3-system]`, CPU 1200m(A 노드에 자리 없음) | 즉시 `found provisionable` → **두 번째** nodeclaim → 약 2분 뒤 Running |
+- 원인: `karpenter.sh/nodepool`은 Karpenter가 NodePool을 고르는 라벨이라, 여기에 DoesNotExist를 걸면 선호(preferred)라도 "Karpenter 노드를 원하지 않는 파드"로 보고 느슨하게 하지 않고 넘긴다(관찰 근거, 공식 문서 문구는 미확인). 아침 스팟 회수 때(실험 14)도 Karpenter가 띄운 이유는 CoreDNS였고 앱 파드는 아니었다.
+- 대책: 앱 `03-deployment.yaml`·`add-app.sh` 선호 규칙을 `eks.amazonaws.com/nodegroup In [app-bird-3-system]`(EKS가 노드그룹 노드에 자동으로 붙이는 라벨)로 바꿈. 노드그룹 이름은 `cluster.yaml` NodeGroup의 `NodegroupName`과 같아야 함(틀려도 선호만 안 먹고 동작은 됨).
+- 판단: 대책 반영(main 병합·ArgoCD 동기화) 뒤 같은 부하로 늘리기 시험 다시.
+

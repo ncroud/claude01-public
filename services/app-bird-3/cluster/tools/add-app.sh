@@ -71,7 +71,7 @@ spec:
       affinity:   # 가능하면 노드그룹 노드 먼저, 자리가 없을 때만 Karpenter 노드(lab-D033)
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
-            - { weight: 100, preference: { matchExpressions: [{ key: karpenter.sh/nodepool, operator: DoesNotExist }] } }
+            - { weight: 100, preference: { matchExpressions: [{ key: eks.amazonaws.com/nodegroup, operator: In, values: [app-bird-3-system] }] } }
       securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: $app
