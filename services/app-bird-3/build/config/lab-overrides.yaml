@@ -15,8 +15,11 @@ seo.siteName: lab.nc2030.com 수학 도구(실습)
 #   노드당 파드 2 × (SYNC 3 + 작업 1) = 8개가 2코어를 나눠 최악 4배 느려져도 실제 약 14초 × 4 = 56초 < CloudFront 60초
 api.timeoutSec: 33
 # EKS는 노드 시간 과금: 계산량(GB-초) 한도는 상용의 10배(5,000 → 50,000, 한 건 19초면 하루 약 2,600건)로 넉넉히(사용자 2026-12-09, lab-D034).
-#   비용은 Karpenter CPU 상한·KEDA 최대가 막는다. IP당 분당 한도(limits.ipPerMinute)는 다른 사용자 보호로 유지
+#   비용은 Karpenter CPU 상한·KEDA 최대가 막는다.
 limits.dailyGbSeconds: 50000
+# IP당 분당 한도: 30 → 600(사용자 2026-12-09, lab-D034 보충). 한 IP(CloudShell)에서 6동시 부하 시험이 429에 막혀 파드 6개까지 못 감(실험 19).
+#   [운영 때 다시: infra 11장] 운영이면 상용 값 30으로 되돌림
+limits.ipPerMinute: 600
 # 비용 상한(costCap)은 DynamoDB·CloudFront 실제 비용만 세도록 Lambda 가격을 0으로(EKS에는 Lambda 요금이 없음)
 costCap.price.lambdaGbSecond: 0
 costCap.price.lambdaRequest: 0
