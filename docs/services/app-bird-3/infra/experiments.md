@@ -661,7 +661,7 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 배치: 처음 2개는 노드그룹 노드, 늘어난 파드만 Karpenter 노드 → 설계대로.
 - 429 원인: 앱(app-bird-2 코드)의 하루 서버 계산 한도 `limits.dailyGbSeconds` 5000. 요청마다 "걸린 초 × Lambda 메모리 1GB(`aws.lambda.api.memoryMb` 1024)"를 DynamoDB `app-bird-3-data` 항목 `limit#daily#<UTC 날짜>`의 `gbSec`에 더함. 한 건 약 19초 → 하루 약 260건. 오늘 부하 2번으로 5029.09. UTC 자정(한국 09시)에 풀림. 파드는 한도 도달을 60초만 기억(`guard.memoryTtlSeconds`).
 - 조치(사용자 허락, 일회성): 같은 항목에서 `SET gbSecSaved = gbSec, gbSec = 0` → 원래 값 보존, 앱은 `gbSec`만 읽어 즉시 계산 재개(재시작 불필요).
-- 판단: 새 선호 규칙으로 Karpenter 늘리기 정상(노드 준비 약 32초). 최대 6개·4코어 상한 도달은 아직 못 봄(다음 켜기 때 `tmp-cpu-load.sh 6 360`, 한 번에 약 2,900 GB-초). EKS에서 GB-초 한도를 어떻게 둘지는 lab-Q43.
+- 판단: 새 선호 규칙으로 Karpenter 늘리기 정상(노드 준비 약 32초). 최대 6개·4코어 상한 도달은 아직 못 봄(다음 켜기 때 `tmp-cpu-load.sh 6 360`, 한 번에 약 2,900 GB-초). EKS에서 GB-초 한도를 어떻게 둘지는 lab-Q43 → 같은 날 lab-D034로 확정(하루 계산량 끔, 비용 상한은 Lambda 가격 0).
 
 ### 실험 17. 클러스터 끄기(새 logs 단계·Karpenter 노드 있는 채로 첫 끄기)
 - 명령: 노드그룹 노드에 고정한 MARKER 파드(`eks.amazonaws.com/nodegroup=app-bird-3-system`, 1번 03:31:09 UTC) → `bash services/app-bird-3/ops/down.sh`.
