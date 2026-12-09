@@ -665,6 +665,7 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 
 ### 실험 17. 클러스터 끄기(새 logs 단계·Karpenter 노드 있는 채로 첫 끄기)
 - 명령: 노드그룹 노드에 고정한 MARKER 파드(`eks.amazonaws.com/nodegroup=app-bird-3-system`, 1번 03:31:09 UTC) → `bash services/app-bird-3/ops/down.sh`.
-- 결과(진행 중 기록): apps ✅ → alb 0개 ✅ → karpenter: nodeclaim `app-59pnk` 삭제(다른 하나 `app-jktd8`은 그 전에 합치기로 이미 지워진 것으로 봄) → 이후 dns·logs·cluster·check 결과는 다음 기록에서 채움.
+- 결과: apps ✅ → alb 0개 ✅ → **karpenter**: nodeclaim `app-59pnk` 삭제 → Karpenter EC2 0개 ✅(다른 하나 `app-jktd8`은 그 전에 합치기로 지워진 것으로 봄) → dns ✅ → **logs**: ArgoCD 컨트롤러 0개 → Loki 0개 → `✅ Loki 정상 종료(flush_on_shutdown)` → cluster 스택 삭제 ✅ → `check-keep post` 모두 통과(Karpenter 역할 유지, Karpenter EC2·EKS·EC2·ALB·EBS·EIP·DNS 0개). 클러스터 비용 0.
+- 판단: down.sh karpenter·logs 단계 첫 실행 정상. 노드그룹 DependsOn 안전장치는 이번 스택(예전 템플릿)에는 없었고 다음 켜기부터 들어감.
 - 다음 켜기 때: Loki에서 MARKER 마지막 번호가 끄기 직전까지 보이는지(lab-Q40, 실험 13 대책 확인).
 
