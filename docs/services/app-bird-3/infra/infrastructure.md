@@ -103,7 +103,25 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 | 맨 위 관리 | ApplicationSet은 `install.sh`가 apply → **ArgoCD가 Git에서 자동 반영하지 않음** | 부모까지 Git에서 동기화 |
 
 - **판단(사용자 2026-12-09 동의): ApplicationSet 유지.** 부품·앱이 같은 틀이라 찍어내기가 맞고(app-of-apps면 비슷한 YAML 11개를 손으로 맞춰야 해 lab-D032 값 일치와 반대), 켤 때마다 새로 설치하므로 ApplicationSet 반영이 늦어지는 일이 없다.
-- 바꿀 때: 클러스터를 오래 켜 두는 운영 단계 → 부모 Application 하나가 `projects.yaml`·ApplicationSet 2개를 관리(섞는 방식). 걸림돌은 `install.sh`의 `sed` 치환(부모 Application은 Git 파일을 그대로 씀) → 값을 다른 방식으로 넘겨야 함. lab-Q36 이월 후보.
+- **부모(루트) Application을 더하면**(섞는 방식, 예상 작업 코드 1~2시간 + 클러스터 시험 1번):
+  1. `cluster/argocd/root.yaml`(Application 하나, 대상 폴더 `cluster/argocd/managed/`에 `projects.yaml`·ApplicationSet 2개를 옮김, 자기 프로젝트 `root`) → `install.sh`는 이것만 apply
+  2. Git에 둘 수 없는 값(ECR 주소, 앱별 비밀 헤더)은 `install.sh`가 ArgoCD 클러스터 등록 Secret(`in-cluster`)의 주석으로 넣음
+  3. `appset-apps.yaml`은 `sed` 치환 대신 matrix 생성기(clusters × git)로 그 주석을 읽음(`{{ index .metadata.annotations "app-bird-3/registry" }}`)
+  4. `down.sh` apps 단계: 루트가 selfHeal로 ApplicationSet을 바로 다시 만드므로 루트부터 정리
+  - 비밀 노출은 지금과 같음(지금은 클러스터 안 ApplicationSet 객체, 바꾸면 클러스터 Secret).
+- **얼마나 자주 바뀌나(Git 이력, 12-04~12-09)**: `projects.yaml` 6번(새 부품마다 네임스페이스·차트 저장소 허용), `appset-platform.yaml` 3번, `appset-apps.yaml` 4번(12-05 이후 0번). 부품·앱 폴더는 45번이지만 이미 Git에서 자동 반영. 운영 단계에서는 새 부품을 넣을 때만 바뀜.
+- **결론(사용자 2026-12-09)**: 부모 Application은 **우선순위 낮음**(이월). 바뀔 때 `install.sh` 해당 부분 재실행으로 충분하고 이력은 Git에 남음. 진짜 위험은 "고치고 apply를 잊는 것" → 필요해지면 먼저 **Git = 클러스터 비교 검사**(ApplicationSet·AppProject, lab-D032 방식)를 넣는다. GitHub Actions 이전(10-7)과는 서로 독립.
+
+**Git 폴더와 ArgoCD가 보는 것(2026-12-09)**
+| Git | ArgoCD에서 | 비고 |
+|---|---|---|
+| `cluster/platform/<부품>/`(`component.yaml` + `values.yaml`) | Application `<부품>` 하나(폴더 이름 = Application 이름) | 차트 내용은 외부 저장소, Git에는 버전만 고정 |
+| `cluster/platform/karpenter/manifests/` | 같은 Application에 출처 추가 | `config.py gen`이 만든 결과도 커밋 |
+| `cluster/apps/<앱>/`(`kustomization.yaml` → `base/`·`ingress/`) | Application `<앱>` 하나 | `settings.lab.json`은 `make-settings.sh` 결과를 커밋 |
+| `cluster/argocd/` | 보지 않음(`install.sh`가 켤 때 apply) | ECR 주소·비밀 헤더는 켤 때 계정·SSM에서 채움 |
+| `cluster/tools/` | 보지 않음 | 사람·CI용 스크립트 |
+| `cluster/` 밖(`aws/cfn`, `settings.yaml`, `ops/`, `build/`) | 보지 않음 | AWS 자원은 `up.sh`·CloudFormation, 이미지·설정은 CI |
+- 정리: 클러스터 안에서 도는 것은 `cluster/platform`·`cluster/apps` 폴더와 거의 1:1. Git과 다르게 들어가는 곳은 켤 때 apply하는 `cluster/argocd/`와 비밀이라 Git에 없는 값 두 개뿐. 원본에서 만든 파일은 결과도 커밋하고 `check`·CI가 같은지 확인.
 
 ## 4. 앱 교체 (lab-D001)
 | 구분 | 항목 | 앱을 바꿀 때 |
@@ -516,6 +534,18 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 | 앱 추가 | `add-app.sh` → push → 앱 스택 배포(도메인 규칙 lab-Q31) |
 | 앱 삭제 | `remove-app.sh` → push → 앱 스택 삭제 |
 | 비밀 값 교체 | SSM → CloudFront 헤더 → `install.sh` 재실행(손, runbook 4-6 D) |
+
+**GitHub Actions로 옮길 때(2026-12-09 검토, 사용자 확인): 구조는 그대로, 채울 것 다섯 가지**
+- 이미 맞춰진 것: `up.sh`·`down.sh` 단계별·입력 없음, 값은 `settings.yaml`·`app.yaml`(저장소 맨 위 기준, CloudShell 전용 경로 없음), 비밀은 SSM(Git에는 위치만), 템플릿에 배포 역할용 EKS 접근 항목(`DeployRoleName` ← `settings.yaml` `cluster.deployRole`, 지금 null), `check-keep pre·post`·남으면 멈춤, 클러스터 안은 ArgoCD pull.
+| # | 채울 것 | 이유 |
+|---|---|---|
+| 1 | 배포 역할 `app-bird-3-deploy`(GitHub OIDC, 이 저장소 main·수동 실행만) | 지금은 CloudShell 사용자 `lab` 권한. CloudFormation·EKS·EC2·IAM PassRole·SSM 읽기·Route53 읽기 등. **가장 큰 일** |
+| 2 | 워크플로 `app-bird-3-up.yml`·`app-bird-3-down.yml` | 수동 실행, 도구 설치(kubectl·Python yaml), `concurrency`로 켜기·끄기 동시 실행 막기 |
+| 3 | 실패 대처 | 끄기가 중간에 멈추면 비용 계속 → 실패 알림 + 자동 끄기 예약(lab-Q34: 만료 시각 태그, 30분마다 확인) |
+| 4 | base 스택은 손(CloudShell) 유지 | base는 IAM 역할을 만듦 → 배포 역할에 IAM 생성 권한을 주지 않게 Actions는 `--from data`(또는 `--from cluster`)만 |
+| 5 | EKS API 공개 범위 | 러너 IP가 매번 바뀌어 IP 허용으로 막기 어려움 → 그대로(IAM 인증) 또는 보안을 올릴 때(lab-Q35 ②) |
+- 시간·비용: 켜기 약 25~30분, 끄기 약 15~20분(대부분 스택 대기). 비공개 저장소라 Actions 무료 시간에서 빠짐(하루 1번 켜고 끄면 월 약 25시간).
+- 예상 작업: 반나절~하루 + 켜기·끄기 시험 1번. ArgoCD 부모 Application(3장)과는 독립: 어느 쪽이 먼저여도 같고, 부모를 넣으면 `down.sh` apps 단계만 함께 고침.
 
 ### 10-8. 자원 분류와 켜기·끄기 때 남는 것 (2026-12-04)
 분류: **A** 무료 유지 / **B** 보존(데이터) / **C** 클러스터와 함께 / **D** 남을 위험(순서·확인 필요)
