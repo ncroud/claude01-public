@@ -143,7 +143,7 @@ app-bird-2를 가져올 때:
   | `service.tableName` | `prod-app-bird-2-data` | `app-bird-3-data` | lab DynamoDB(IAM 이름 규칙) |
   | `guard.stopStage` | `cloudfront` | `off` | 자동 차단이 Lambda 요청 수 기준이고 CloudFront 차단은 상용 배포용 |
   | `seo.siteName` | `calc.nc2030.com 수학 도구` | `lab.nc2030.com 수학 도구(실습)` | 검색·공유 미리보기 이름 |
-  | `limits.dailyGbSeconds` | 5000 | 1000000000(사실상 끔) | EKS는 노드 시간 과금. 비용은 Karpenter CPU 상한·KEDA 최대가 막음. 앱 코드에 "0 = 끔"이 없어 큰 값(lab-D034) |
+  | `limits.dailyGbSeconds` | 5000 | **50000**(10배) | EKS는 노드 시간 과금. 비용은 Karpenter CPU 상한·KEDA 최대가 막음. 한도는 넉넉히 두되 남김(하루 약 2,600건 × 19초, lab-D034) |
   | `costCap.price.lambdaGbSecond`·`lambdaRequest` | 0.0000133334·0.0000002 | 0·0 | EKS에는 Lambda 요금이 없음 → 비용 상한은 DynamoDB·CloudFront 실제 비용만 셈(lab-D034) |
   - 화면: `services/app-bird-3/build/frontend/build.sh`가 준비(설정 생성) → 덮어쓰기 → app-bird-2 `package.json` build의 나머지 단계 순서로 빌드한다(그대로 `npm run build`를 쓰면 처음에 설정을 다시 만들어 덮어쓴 값이 사라진다). 그 뒤 robots.txt `Disallow: /`, sitemap 제거, 상용 사이트 소유 확인 파일(google·naver) 제거, 모든 화면에 `noindex`. 상용 주소(URL 형태)가 남으면 멈춘다. 화면 위 로고 글자와 아래 저작권 줄의 `calc.nc2030.com`은 app-bird-2 코드(`App.tsx`)에 고정된 글자라 남는다.
   - 백엔드(4단계): 이미지 안 `/app/settings.json`은 상용 기본값이다. 같은 덮어쓰기를 적용한 settings.json을 ConfigMap으로 마운트하고 `SETTINGS_PATH`로 가리킨다.

@@ -28,7 +28,7 @@
 | 21 | Karpenter 스팟 중단 알림 | SQS·EventBridge(공식 예시, Claude 제안) | 안 씀(A안), termination-handler가 비움(lab-D033) | 사용자 2026-12-08 |
 | 22 | Karpenter 합치기 | WhenEmpty(빈 노드만) | **WhenEmptyOrUnderutilized** + 앱 파드 노드그룹 우선 선호 | 사용자 2026-12-08 |
 | 23 | 앱 파드 노드그룹 선호 라벨 | `karpenter.sh/nodepool DoesNotExist`(Claude 12-08) | `eks.amazonaws.com/nodegroup In [app-bird-3-system]`(Karpenter가 앞 규칙 파드를 무시, 실험 15) | 사용자 2026-12-09 |
-| 24 | EKS 앱 사용량 한도 | Lambda 기준 한도 그대로 | 하루 계산량 끔, 비용 상한은 Lambda 가격 0, IP당 유지(lab-D034) | 사용자 2026-12-09 |
+| 24 | EKS 앱 사용량 한도 | Lambda 기준 한도 그대로 | 하루 계산량 10배(50,000, Claude 제안은 사실상 끄기), 비용 상한은 Lambda 가격 0, IP당 유지(lab-D034) | 사용자 2026-12-09 |
 
 ## 4. 질문(lab-Q) 항목별 출처·비고
 | ID | 주제 | 출처·비고 |
