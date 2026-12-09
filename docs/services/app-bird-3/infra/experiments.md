@@ -644,5 +644,27 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 | C | `eks.amazonaws.com/nodegroup In [app-bird-3-system]`, CPU 1200m(A 노드에 자리 없음) | 즉시 `found provisionable` → **두 번째** nodeclaim → 약 2분 뒤 Running |
 - 원인: `karpenter.sh/nodepool`은 Karpenter가 NodePool을 고르는 라벨이라, 여기에 DoesNotExist를 걸면 선호(preferred)라도 "Karpenter 노드를 원하지 않는 파드"로 보고 느슨하게 하지 않고 넘긴다(관찰 근거, 공식 문서 문구는 미확인). 아침 스팟 회수 때(실험 14)도 Karpenter가 띄운 이유는 CoreDNS였고 앱 파드는 아니었다.
 - 대책: 앱 `03-deployment.yaml`·`add-app.sh` 선호 규칙을 `eks.amazonaws.com/nodegroup In [app-bird-3-system]`(EKS가 노드그룹 노드에 자동으로 붙이는 라벨)로 바꿈. 노드그룹 이름은 `cluster.yaml` NodeGroup의 `NodegroupName`과 같아야 함(틀려도 선호만 안 먹고 동작은 됨).
-- 판단: 대책 반영(main 병합·ArgoCD 동기화) 뒤 같은 부하로 늘리기 시험 다시.
+- 판단: 대책 반영(main 병합·ArgoCD 동기화) 뒤 같은 부하로 늘리기 시험 다시(실험 16).
+- 덧붙임(빈 노드 정리): 시험 파드가 사라진 뒤 시험 노드 2대가 02:59 함께 삭제(taint → 삭제, 이유 줄은 안 남음, 빈 노드 정리로 봄. 시험 파드를 누가 지웠는지는 미확인). main 병합 뒤 03:01 앱 파드 교체 때 새 파드를 Karpenter가 바로 잡아 노드 `app-fz567`을 띄웠으나, 예전 파드가 내려가며 새 파드 2개는 노드그룹 노드에 앉음 → 빈 노드 **03:07 `disrupting` Empty → 03:08 삭제**(약 7분). 앞으로 배포마다 Karpenter 노드가 잠깐 뜰 수 있음(몇 센트).
+
+### 실험 16. Karpenter 늘리기 2차(새 선호 규칙) + 앱 하루 계산 한도 429
+- 명령: `bash ~/tmp-cpu-load.sh 6 480`(03:09 UTC 무렵 시작) → nodeclaim·파드·HPA 이벤트·Karpenter 로그.
+- 결과(UTC):
+| 시각 | 일 |
+|---|---|
+| 03:10:44 | KEDA 2 → 3, **Karpenter 즉시 nodeclaim**(m7g.large 스팟) |
+| 03:11:16 | 노드 준비(32초), 3번째 파드 Running |
+| 03:12:44 | KEDA 3 → 4 → 5, Karpenter 두 번째 nodeclaim |
+| 03:13:16 | 두 번째 노드 준비(32초) |
+| 약 03:13 ~ | 모든 요청 **429 `{"limit":"daily"}`**, CPU 1~2%로 떨어져 5개에서 멈춤 |
+| 약 03:21 | KEDA 5 → 4(`All metrics below target`, 부하 끝 약 7분 뒤 = 420초 설정) |
+- 배치: 처음 2개는 노드그룹 노드, 늘어난 파드만 Karpenter 노드 → 설계대로.
+- 429 원인: 앱(app-bird-2 코드)의 하루 서버 계산 한도 `limits.dailyGbSeconds` 5000. 요청마다 "걸린 초 × Lambda 메모리 1GB(`aws.lambda.api.memoryMb` 1024)"를 DynamoDB `app-bird-3-data` 항목 `limit#daily#<UTC 날짜>`의 `gbSec`에 더함. 한 건 약 19초 → 하루 약 260건. 오늘 부하 2번으로 5029.09. UTC 자정(한국 09시)에 풀림. 파드는 한도 도달을 60초만 기억(`guard.memoryTtlSeconds`).
+- 조치(사용자 허락, 일회성): 같은 항목에서 `SET gbSecSaved = gbSec, gbSec = 0` → 원래 값 보존, 앱은 `gbSec`만 읽어 즉시 계산 재개(재시작 불필요).
+- 판단: 새 선호 규칙으로 Karpenter 늘리기 정상(노드 준비 약 32초). 최대 6개·4코어 상한 도달은 아직 못 봄(다음 켜기 때 `tmp-cpu-load.sh 6 360`, 한 번에 약 2,900 GB-초). EKS에서 GB-초 한도를 어떻게 둘지는 lab-Q43.
+
+### 실험 17. 클러스터 끄기(새 logs 단계·Karpenter 노드 있는 채로 첫 끄기)
+- 명령: 노드그룹 노드에 고정한 MARKER 파드(`eks.amazonaws.com/nodegroup=app-bird-3-system`, 1번 03:31:09 UTC) → `bash services/app-bird-3/ops/down.sh`.
+- 결과(진행 중 기록): apps ✅ → alb 0개 ✅ → karpenter: nodeclaim `app-59pnk` 삭제(다른 하나 `app-jktd8`은 그 전에 합치기로 이미 지워진 것으로 봄) → 이후 dns·logs·cluster·check 결과는 다음 기록에서 채움.
+- 다음 켜기 때: Loki에서 MARKER 마지막 번호가 끄기 직전까지 보이는지(lab-Q40, 실험 13 대책 확인).
 
