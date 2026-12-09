@@ -669,3 +669,27 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 판단: down.sh karpenter·logs 단계 첫 실행 정상. 노드그룹 DependsOn 안전장치는 이번 스택(예전 템플릿)에는 없었고 다음 켜기부터 들어감.
 - 다음 켜기 때: Loki에서 MARKER 마지막 번호가 끄기 직전까지 보이는지(lab-Q40, 실험 13 대책 확인).
 
+
+### 실험 18. 껐다 켠 뒤 끄기 직전 로그 확인(실험 13 대책 확인, lab-Q40)
+- 명령: 켠 뒤 Loki에서 실험 17의 MARKER(1번 03:31:09 UTC부터 10초마다)와 네임스페이스별 마지막 로그 조회.
+- 결과: MARKER 1~10(03:31:09~03:32:39) 빠짐 없음. 모든 네임스페이스 마지막 로그 약 03:32:46. Loki 30초 주기 작업이 03:32:46에는 있고 03:33:16에는 없음, MARKER 03:32:49 없음 → logs 단계에서 Loki가 멈춘 순간(03:32:46~49)까지 저장.
+- 판단: **끄기 로그 유실 해결**(전에는 약 10분 유실, 실험 13). down.sh logs 단계(Loki 정상 종료)가 효과 있음.
+
+### 실험 19. 부하 6동시 360초: 늘리기 상한 + 502 헤더 수집(lab-Q38)
+- 명령: `bash ~/tmp-cpu-load2.sh 6 360`(대상 `https://lab.nc2030.com/api/prime/count`, 5xx 응답 헤더·본문을 `~/tmp-5xx.log`에), 약 14:02~14:08 UTC.
+- 늘리기: KEDA 2 → 3(약 14:04) → 5(14:06:37). Karpenter nodeclaim 14:04:22·14:06:37(c6g.large 스팟 2대, 각 약 37초에 준비). 4코어 상한에 맞게 2대에서 멈춤. 5파드에서 끝남(6개는 못 봄, 부하가 IP 한도 429로 줄어든 탓으로 봄). 끝난 뒤 Karpenter 노드 1대 정리됨.
+- 하루 계산량: `gbSec` 1,903(한도 50,000, lab-D034) → `daily` 429 없음. 후반 429는 IP 한도(분당 30, 한 IP에서 6동시)로 추정(본문은 안 남김).
+- 503 10건: ALB `HTTPCode_Target_5XX_Count`(14:03 6, 14:04 2, 14:05 1, 14:06 1)와 같음 → 앱이 냄(파드 늘 때 잠깐 거절로 추정, 본문 미확인).
+- **502 147건**: 모두 CloudFront `x-cache: Error from cloudfront`, 본문 "Failed to contact the origin", 0.3~0.4초. 분당 14:02 2 · 14:03 2 · 14:04 4 · 14:05 13 · 14:06 16 · 14:07 66 · 14:08 44(부하 가장 높을 때 몰림). 같은 시각 ALB: 요청 분당 최대 428, 동시 연결 최대 48, ELB 5xx·RejectedConnection·TargetConnectionError·ClientTLSNegotiationError 모두 0 → **요청이 ALB에 닿기 전 실패**.
+- 확인해서 뺀 후보: CloudFront 원본 설정(keepalive 5초 < ALB idle 70초, read 60초, TLSv1.2, 시도 3회·연결 10초 — 10초 기다린 실패가 아님), ALB `client_keep_alive` 3600·HTTP/2, DNS(`origin-lab` = ALB IP 2개 `43.200.x`·`43.203.x` 같음), 경로(`/api/*` → 원본 origin). CloudFront 로그는 꺼져 있음.
+- 판단: CloudFront↔ALB 연결 구간 문제로 좁혀짐, 원인은 지표로 못 가림 → 다음 켜기 때 CloudFront 표준 로그(502마다 원인 종류)를 켜고 같은 시험(lab-Q38).
+
+### 실험 20. 관리 노드 커널 패닉(lab-Q42 ①)
+- 명령: MARKER 파드를 노드그룹 노드(10-0-19-162)에 고정(14:25 무렵 1번, 10초마다) → 약 3분 뒤 Loki가 있는 관리 노드(10-0-1-203)에서 `kubectl debug node/... --profile=sysadmin -- chroot /host sh -c 'sync; echo c > /proc/sysrq-trigger'`(14:28:41 UTC, MARKER 약 25번).
+- 결과: 같은 노드가 곧바로 재부팅(교체 아님, NotReady로 바뀌기 전에 돌아옴). `loki-0` 14:29:10 Unknown → 약 14:29:06 같은 노드에서 재시작(RESTARTS 1, 충돌 약 25초 뒤). 앱 `/api/health` 내내 200. Loki MARKER 1~45 전부, **빠진 번호 없음**.
+- 판단: 노드가 재부팅으로 돌아오는 경우 로그 유실 0(노드 디스크의 Loki WAL이 남고, 앱 노드의 Alloy가 Loki가 돌아오자 이어 보냄으로 봄). **노드가 아예 사라지는 경우**(스팟 회수, 디스크도 없어짐)는 이번에 못 봄 → 그때는 S3에 아직 안 올린 로그 유실 가능. ②(자동 복구)는 실습에서는 급하지 않음.
+- 남은 것: 디버그 파드 `node-debugger-ip-10-0-1-203...`(끄면 같이 사라짐).
+
+### 이 날의 코드 변경(시험 중 준비, 브랜치 `8a2bf36`·`074f10c`)
+- `ops/steps.sh`: 단계 제목에 UTC 시각(Loki 시각과 맞춰 보기).
+- Grafana CloudWatch 기본 지표 대시보드: 역할 `app-bird-3-grafana`(base, CloudWatch 읽기, `aws/iam/pod-grafana-policy.json`), Pod Identity `GrafanaIdentity`(cluster, 노드그룹 DependsOn에 추가), 데이터 소스 CloudWatch, ConfigMap 대시보드(CloudFront us-east-1·ALB, ALB는 변수로 고름). 다음 켤 때 `up.sh --from base`로 반영 후 확인. check-keep 역할 점검은 역할이 생긴 뒤 추가(먼저 넣으면 끄기·켜기 점검이 막힘).
