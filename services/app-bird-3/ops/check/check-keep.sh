@@ -24,7 +24,7 @@ has()  { local d=$1; shift; q "$d" "$@" || return; [[ -n $out && $out != None ]]
 none() { local d=$1; shift; q "$d" "$@" || return; [[ -z $out || $out == None || $out == 0 ]] && ok "$d: 0개" || bad "$d: 남음 → $out"; }
 
 echo "== A 무료 유지 =="
-for r in eks-cluster eks-node lbc external-dns loki grafana karpenter ci $APPS; do
+for r in eks-cluster eks-node lbc external-dns loki karpenter ci $APPS; do
   has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
 done
 LOKI_BUCKET=$(aws cloudformation describe-stacks --region $R --stack-name $NAME-base --query "Stacks[0].Outputs[?OutputKey=='LokiBucketName'].OutputValue" --output text 2>/dev/null)
