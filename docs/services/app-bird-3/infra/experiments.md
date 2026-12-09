@@ -693,3 +693,10 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 ### 이 날의 코드 변경(시험 중 준비, 브랜치 `8a2bf36`·`074f10c`)
 - `ops/steps.sh`: 단계 제목에 UTC 시각(Loki 시각과 맞춰 보기).
 - Grafana CloudWatch 기본 지표 대시보드: 역할 `app-bird-3-grafana`(base, CloudWatch 읽기, `aws/iam/pod-grafana-policy.json`), Pod Identity `GrafanaIdentity`(cluster, 노드그룹 DependsOn에 추가), 데이터 소스 CloudWatch, ConfigMap 대시보드(CloudFront us-east-1·ALB, ALB는 변수로 고름). 다음 켤 때 `up.sh --from base`로 반영 후 확인. check-keep 역할 점검은 역할이 생긴 뒤 추가(먼저 넣으면 끄기·켜기 점검이 막힘).
+
+### 실험 21. 클러스터 끄기(새 삭제 순서 첫 확인 + 걸린 시간)
+- 명령: `bash services/app-bird-3/ops/down.sh`(시각 기록 없이 실행) → 지워진 스택 ID로 `describe-stack-events`.
+- 단계 결과: apps → alb 0개 → karpenter EC2 0개 → dns ✅ → logs ✅(Loki 정상 종료) → cluster ✅ → check-keep post 모두 통과.
+- 삭제 순서(UTC): 스택 시작 14:37:41 → 앱 Identity 14:37:45(순서 지정에서 뺀 것) → 노드그룹 2개 14:37:50 시작·**14:42:16 완료** → 그 뒤 ExternalDns·Lbc·Loki·Karpenter Identity·PodIdentityAgent 14:42:16 시작·14:42:22 완료 → EKS 클러스터 14:42:23 시작·14:44:25 완료 → 스택 완료 14:44:25.
+- **판단: 노드그룹이 지워진 뒤 권한이 지워짐 → DependsOn 안전장치 정상**(실험 13 원인 차단).
+- 걸린 시간: cluster 단계 **6분 44초**(노드그룹 4분 26초 + 권한 6초 + EKS 2분 2초). check 단계 약 38초(다시 실행한 기록 기준). apps·alb·karpenter·dns·logs 단계 시간은 기록 못 함(시각 없이 실행, CloudTrail 조회 권한 없음) → 다음부터 단계 제목의 UTC 시각(`ops/steps.sh`, main 병합 뒤) 또는 줄마다 시각 붙이기로 켜기·끄기 모두 잼.
