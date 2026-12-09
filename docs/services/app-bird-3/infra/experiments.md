@@ -602,3 +602,13 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - KEDA 1차 설정: CPU 100%·60초, 최소 2·최대 6, Git `replicas` 삭제(실험 5·7 근거, `infrastructure.md` 10-14장, lab-Q41). main 병합 뒤 클러스터에 적용(실험 9).
 - `check-keep.sh`에 Loki 역할·로그 버킷 점검 추가.
 - 예고 없는 노드 소실 원인·대비 정리(`infrastructure.md` 6장, lab-Q42).
+
+## 2026-12-09
+
+### 실험 13. 껐다 켠 뒤 끄기 직전 로그 확인(Loki 끄기 유실)
+- 목적: 실험 12에서 끄기 직전까지 찍은 MARKER가 다음 켜기 뒤 Loki에서 모두 보이는지 확인(lab-Q40).
+- 명령: `up.sh --from base`로 켜기 → Grafana(Loki)에서 MARKER 조회, 네임스페이스별 마지막 로그 시각 조회 → cluster 스택 이벤트 조회.
+- 결과: MARKER는 #9(12:23:42 UTC)까지만 보임. 네임스페이스별 마지막 로그: argocd 12:23:46, monitoring 12:23:37, app-bird-3 12:27:00. 스택 이벤트: `LokiIdentity` 삭제 완료 12:35:27 → 노드그룹 삭제 시작 12:35:33.
+- 원인: CloudFormation은 서로 의존하지 않는 자원을 동시에 지운다. Loki의 S3 권한(Pod Identity)이 노드그룹보다 먼저 지워져, 노드 drain 때 Loki가 종료하며 올리려던 메모리·WAL 로그(약 10분)가 S3에 못 올라갔다.
+- 대책: ① `down.sh`에 logs 단계(dns 뒤, cluster 앞): ArgoCD 동기화 멈춤 → Loki 0개로 정상 종료(`flush_on_shutdown`) → `loki-0` 삭제 대기(3분 넘으면 멈춤). ② `cluster.yaml` 두 노드그룹에 `DependsOn: LbcIdentity, ExternalDnsIdentity, LokiIdentity, KarpenterIdentity` → 지울 때 노드가 먼저, 권한은 나중(안전장치).
+- 판단: 다음 끄기 직전 MARKER를 다시 찍고, 그 다음 켜기에서 마지막 번호까지 보이면 확인 완료. `infrastructure.md` 6장 유실 표 갱신.

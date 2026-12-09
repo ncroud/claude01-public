@@ -41,6 +41,17 @@ step_dns() {   # 화면 있는 앱의 원본 레코드(external-dns가 지움). 
     [[ -z $r ]] && echo "   ✅ [$a] $o 레코드 없음" || echo "   ⚠ [$a] $o 레코드가 남음(비용 없음, 다음 켜기 때 external-dns가 고침)"
   done
 }
+step_logs() {   # Loki를 권한·노드가 살아 있을 때 정상 종료시켜 메모리·WAL 로그를 S3에 올린다(12-09 실험 13: 스택 삭제 때 권한이 먼저 지워져 약 10분 유실)
+  cluster_exists || { echo "   클러스터 없음"; return; }
+  aws eks update-kubeconfig --name $NAME >/dev/null
+  kubectl -n monitoring get statefulset loki >/dev/null 2>&1 || { echo "   Loki 없음"; return; }
+  # ArgoCD가 Loki를 다시 1개로 되돌리지 않게 동기화를 먼저 멈춘다(어차피 다음 단계에서 클러스터째 지운다)
+  kubectl -n argocd scale statefulset argocd-application-controller --replicas=0
+  kubectl -n monitoring scale statefulset loki --replicas=0
+  kubectl -n monitoring wait --for=delete pod/loki-0 --timeout=180s \
+    && echo "   ✅ Loki 정상 종료(flush_on_shutdown)" \
+    || die "loki-0이 3분 넘게 남음 → 스택을 지우지 않고 멈춤(kubectl -n monitoring logs loki-0)"
+}
 step_cluster() {
   stack_exists $NAME-cluster || { echo "   cluster 스택 없음"; return; }
   echo "   약 10~15분(노드그룹 → 클러스터)"
@@ -57,6 +68,7 @@ run_steps \
   "alb|ALB 0개까지 기다림(남으면 멈춤)" \
   "karpenter|Karpenter 앱 노드 0개까지(남으면 멈춤)" \
   "dns|앱별 원본 레코드 정리 확인" \
+  "logs|Loki 정상 종료로 남은 로그를 S3에 올림(남으면 멈춤)" \
   "cluster|cluster 스택 삭제(EKS·노드그룹·Pod Identity)" \
   "check|끄기 뒤 점검(check-keep post)"
 ((list || dry)) || { echo; echo "끝. 클러스터 비용 0."; }

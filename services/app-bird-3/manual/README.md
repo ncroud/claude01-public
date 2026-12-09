@@ -25,6 +25,7 @@ ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp/tmp-apply
 | `apps` | `kubectl -n argocd delete applicationset apps` |
 | `alb` | EC2 → 로드 밸런서에서 app-bird-3 ALB 0개가 될 때까지 대기(1~2분) |
 | `karpenter` | `kubectl delete nodeclaims --all` → EC2에서 태그 `karpenter.sh/discovery=app-bird-3` 인스턴스 0개까지 대기. **스택보다 먼저**(lab-D011) |
+| `logs` | `kubectl -n argocd scale statefulset argocd-application-controller --replicas=0` → `kubectl -n monitoring scale statefulset loki --replicas=0` → `loki-0`이 사라질 때까지(최대 3분). **스택보다 먼저**: 스택이 Loki 권한을 먼저 지우면 남은 로그가 S3에 못 올라간다(12-09 실험 13) |
 | `dns` | Route 53에서 `origin-<앱>` 레코드가 사라졌는지 확인 |
 | `cluster` | 콘솔: 노드그룹 삭제 → 클러스터 삭제(스택으로 만들었으면 스택 삭제) |
 | `check` | `bash ops/check/check-keep.sh post` |
