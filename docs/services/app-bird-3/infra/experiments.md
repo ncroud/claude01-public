@@ -645,7 +645,7 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 원인: `karpenter.sh/nodepool`은 Karpenter가 NodePool을 고르는 라벨이라, 여기에 DoesNotExist를 걸면 선호(preferred)라도 "Karpenter 노드를 원하지 않는 파드"로 보고 느슨하게 하지 않고 넘긴다(관찰 근거, 공식 문서 문구는 미확인). 아침 스팟 회수 때(실험 14)도 Karpenter가 띄운 이유는 CoreDNS였고 앱 파드는 아니었다.
 - 대책: 앱 `03-deployment.yaml`·`add-app.sh` 선호 규칙을 `eks.amazonaws.com/nodegroup In [app-bird-3-system]`(EKS가 노드그룹 노드에 자동으로 붙이는 라벨)로 바꿈. 노드그룹 이름은 `cluster.yaml` NodeGroup의 `NodegroupName`과 같아야 함(틀려도 선호만 안 먹고 동작은 됨).
 - 판단: 대책 반영(main 병합·ArgoCD 동기화) 뒤 같은 부하로 늘리기 시험 다시(실험 16).
-- 덧붙임(빈 노드 정리): 시험 파드가 사라진 뒤 시험 노드 2대가 02:59 함께 삭제(taint → 삭제, 이유 줄은 안 남음, 빈 노드 정리로 봄. 시험 파드를 누가 지웠는지는 미확인). main 병합 뒤 03:01 앱 파드 교체 때 새 파드를 Karpenter가 바로 잡아 노드 `app-fz567`을 띄웠으나, 예전 파드가 내려가며 새 파드 2개는 노드그룹 노드에 앉음 → 빈 노드 **03:07 `disrupting` Empty → 03:08 삭제**(약 7분). 앞으로 배포마다 Karpenter 노드가 잠깐 뜰 수 있음(몇 센트).
+- 덧붙임(빈 노드 정리): 시험 파드가 사라진 뒤 시험 노드 2대가 02:59 함께 삭제(taint → 삭제, 이유 줄은 안 남음, 빈 노드 정리로 봄. 시험 파드를 누가 지웠는지는 미확인). main 병합 뒤 03:01 앱 파드 교체 때 새 파드를 Karpenter가 바로 잡아 노드 `app-fz567`을 띄웠으나, 예전 파드가 내려가며 새 파드 2개는 노드그룹 노드에 앉음 → 빈 노드 **03:07 `disrupting` Empty → 03:08 삭제**(약 7분). 앞으로 배포마다 Karpenter 노드가 잠깐 뜰 수 있음(몇 센트). 원인: 배포 방식은 이미 하나 내리고 하나 올림(`maxSurge: 0`, `maxUnavailable: 1`)이지만, 내려가는 파드가 preStop 10초·계산 마무리 동안 CPU 자리를 쥐고 있어 새 파드가 잠깐 Pending → Karpenter가 1초 안에 노드 요청 → 예전 파드가 사라지면 새 파드는 노드그룹 노드로 → Karpenter 노드는 빈 채 5분 뒤 정리. 사용자 2026-12-09: 그대로 둠(A안, `infrastructure.md` 10-16).
 
 ### 실험 16. Karpenter 늘리기 2차(새 선호 규칙) + 앱 하루 계산 한도 429
 - 명령: `bash ~/tmp-cpu-load.sh 6 480`(03:09 UTC 무렵 시작) → nodeclaim·파드·HPA 이벤트·Karpenter 로그.

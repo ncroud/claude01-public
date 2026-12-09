@@ -29,6 +29,7 @@
 | 22 | Karpenter 합치기 | WhenEmpty(빈 노드만) | **WhenEmptyOrUnderutilized** + 앱 파드 노드그룹 우선 선호 | 사용자 2026-12-08 |
 | 23 | 앱 파드 노드그룹 선호 라벨 | `karpenter.sh/nodepool DoesNotExist`(Claude 12-08) | `eks.amazonaws.com/nodegroup In [app-bird-3-system]`(Karpenter가 앞 규칙 파드를 무시, 실험 15) | 사용자 2026-12-09 |
 | 24 | EKS 앱 사용량 한도 | Lambda 기준 한도 그대로 | 하루 계산량 10배(50,000, Claude 제안은 사실상 끄기), 비용 상한은 Lambda 가격 0, IP당 유지(lab-D034) | 사용자 2026-12-09 |
+| 25 | 배포 때 잠깐 뜨는 Karpenter 노드 | 판단 대기 늘리기·파드 요청 낮추기(Claude 검토) | 그대로 둠(A안, 배포 1번에 1~2원) | 사용자 2026-12-09 |
 
 ## 4. 질문(lab-Q) 항목별 출처·비고
 | ID | 주제 | 출처·비고 |
