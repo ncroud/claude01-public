@@ -37,7 +37,7 @@ run_steps() {
     [[ $skip == *",$n,"* ]] && run=0
     if ((list)); then printf '  %-10s %s %s\n' "$n" "$d" "$( ((run)) && echo || echo '(건너뜀)')"
     elif ((run)); then
-      echo; echo "━━ [$n] $d"
+      echo; echo "━━ [$n] $(date -u +%T) UTC $d"
       if ((pause)); then read -r -p "   실행할까요? [Enter=실행 / s=건너뜀 / q=그만] " a </dev/tty
         case $a in s) echo "   건너뜀(손으로 했다면 다음 단계가 이어서 동작)"; [[ $n == "$to" ]] && break; continue;; q) echo "그만"; exit 0;; esac; fi
       if ((dry)); then echo "   (dry-run: 실행 안 함)"; else "step_$n"; fi

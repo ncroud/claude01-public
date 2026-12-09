@@ -115,7 +115,7 @@ Resources:
   # --- 노드그룹(runbook 4-4 C) ---
   NodeGroup:
     Type: AWS::EKS::Nodegroup
-    DependsOn: [VpcCni, KubeProxy, PodIdentityAgent, LbcIdentity, ExternalDnsIdentity, LokiIdentity, KarpenterIdentity]   # 지울 때 노드(파드)가 먼저, 권한은 나중(12-09 실험 13: Loki 권한이 먼저 지워져 로그 유실)
+    DependsOn: [VpcCni, KubeProxy, PodIdentityAgent, LbcIdentity, ExternalDnsIdentity, LokiIdentity, GrafanaIdentity, KarpenterIdentity]   # 지울 때 노드(파드)가 먼저, 권한은 나중(12-09 실험 13: Loki 권한이 먼저 지워져 로그 유실)
     Properties:
       ClusterName: !Ref Cluster
       NodegroupName: app-bird-3-system
@@ -142,7 +142,7 @@ Resources:
   # 관리 노드(settings.yaml cluster.platformNodes): ArgoCD·LBC·external-dns·관측 도구가 nodeSelector app-bird-3/pool=platform
   PlatformNodeGroup:
     Type: AWS::EKS::Nodegroup
-    DependsOn: [VpcCni, KubeProxy, PodIdentityAgent, LbcIdentity, ExternalDnsIdentity, LokiIdentity, KarpenterIdentity]   # 지울 때 노드(파드)가 먼저, 권한은 나중(12-09 실험 13: Loki 권한이 먼저 지워져 로그 유실)
+    DependsOn: [VpcCni, KubeProxy, PodIdentityAgent, LbcIdentity, ExternalDnsIdentity, LokiIdentity, GrafanaIdentity, KarpenterIdentity]   # 지울 때 노드(파드)가 먼저, 권한은 나중(12-09 실험 13: Loki 권한이 먼저 지워져 로그 유실)
     Properties:
       ClusterName: !Ref Cluster
       NodegroupName: app-bird-3-platform
@@ -196,6 +196,17 @@ Resources:
       Namespace: monitoring
       ServiceAccount: loki
       RoleArn: !ImportValue app-bird-3-loki-role
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  GrafanaIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref Cluster
+      Namespace: monitoring
+      ServiceAccount: kube-prometheus-stack-grafana   # 하위 차트 grafana의 기본 이름(릴리스 이름 + -grafana)
+      RoleArn: !ImportValue app-bird-3-grafana-role
       Tags:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }

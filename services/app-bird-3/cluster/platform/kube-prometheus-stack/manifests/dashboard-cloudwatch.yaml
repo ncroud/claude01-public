@@ -1,0 +1,464 @@
+# CloudWatch 기본 지표 대시보드(7단계 관측). Grafana 사이드카가 라벨 grafana_dashboard=1인 ConfigMap을 읽어 넣는다.
+# ALB 이름은 클러스터를 켤 때마다 바뀌므로 변수(alb)로 고른다. 새로고침 1분(조회 요금 GetMetricData, 켜 둔 동안만).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-cloudwatch
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  cloudwatch.json: |
+    {
+      "uid": "app-bird-3-cloudwatch",
+      "title": "app-bird-3 CloudWatch (CloudFront·ALB)",
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-3h",
+        "to": "now"
+      },
+      "refresh": "1m",
+      "tags": [
+        "app-bird-3"
+      ],
+      "timezone": "utc",
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "CloudFront (us-east-1)",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 0
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "title": "요청 수",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 1
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "Requests",
+              "dimensions": {
+                "DistributionId": "$distribution",
+                "Region": "Global"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "Requests"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "오류율 4xx·5xx",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 1
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "4xxErrorRate",
+              "dimensions": {
+                "DistributionId": "$distribution",
+                "Region": "Global"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": true,
+              "label": "4xxErrorRate"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "5xxErrorRate",
+              "dimensions": {
+                "DistributionId": "$distribution",
+                "Region": "Global"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": true,
+              "label": "5xxErrorRate"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "보낸 바이트",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 9
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "BytesDownloaded",
+              "dimensions": {
+                "DistributionId": "$distribution",
+                "Region": "Global"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "BytesDownloaded"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "row",
+          "title": "ALB (ap-northeast-2)",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 17
+          },
+          "panels": []
+        },
+        {
+          "id": 6,
+          "title": "요청 수",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 18
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "RequestCount",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "RequestCount"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "5xx (앱 / ALB 자체)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 18
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_Target_5XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "HTTPCode_Target_5XX_Count"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_ELB_5XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "HTTPCode_ELB_5XX_Count"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "title": "응답 시간(평균)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 26
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "TargetResponseTime",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Average",
+              "period": "60",
+              "matchExact": true,
+              "label": "TargetResponseTime"
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "title": "4xx (앱 / ALB 자체)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 26
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_Target_4XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "HTTPCode_Target_4XX_Count"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "cloudwatch"
+              },
+              "queryMode": "Metrics",
+              "metricQueryType": 0,
+              "metricEditorMode": 0,
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "HTTPCode_ELB_4XX_Count",
+              "dimensions": {
+                "LoadBalancer": "$alb"
+              },
+              "statistic": "Sum",
+              "period": "60",
+              "matchExact": true,
+              "label": "HTTPCode_ELB_4XX_Count"
+            }
+          ]
+        }
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "distribution",
+            "label": "CloudFront 배포",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch",
+              "uid": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/CloudFront",
+              "metricName": "Requests",
+              "dimensionKey": "DistributionId",
+              "refId": "distribution"
+            },
+            "refresh": 1,
+            "includeAll": false,
+            "multi": false,
+            "sort": 1
+          },
+          {
+            "name": "alb",
+            "label": "ALB(켤 때마다 이름이 바뀜)",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch",
+              "uid": "cloudwatch"
+            },
+            "query": {
+              "queryType": "dimensionValues",
+              "region": "ap-northeast-2",
+              "namespace": "AWS/ApplicationELB",
+              "metricName": "RequestCount",
+              "dimensionKey": "LoadBalancer",
+              "refId": "alb"
+            },
+            "refresh": 1,
+            "includeAll": false,
+            "multi": false,
+            "sort": 1
+          }
+        ]
+      }
+    }

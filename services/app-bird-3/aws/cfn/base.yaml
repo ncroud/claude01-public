@@ -636,6 +636,57 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
+  # Grafana(7단계 관측): CloudWatch 기본 지표(CloudFront·ALB) 읽기 전용. 대시보드 cluster/platform/kube-prometheus-stack/manifests
+  # 정책은 aws/iam/pod-grafana-policy.json과 같아야 함(check-cfn). 보관 역할(Retain) — 클러스터를 꺼도 남음
+  GrafanaRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: app-bird-3-grafana
+      AssumeRolePolicyDocument:
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "EksPodIdentity",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "pods.eks.amazonaws.com"
+              },
+              "Action": [
+                "sts:AssumeRole",
+                "sts:TagSession"
+              ]
+            }
+          ]
+        }
+      Policies:
+        - PolicyName: app-bird-3-grafana
+          PolicyDocument:
+            {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "CloudWatchMetricsRead",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudwatch:ListMetrics",
+                    "cloudwatch:GetMetricData",
+                    "cloudwatch:DescribeAlarms",
+                    "cloudwatch:DescribeAlarmsForMetric",
+                    "cloudwatch:DescribeAlarmHistory",
+                    "tag:GetResources",
+                    "ec2:DescribeRegions"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
   # Karpenter 컨트롤러(8단계, lab-D033): 앱 노드를 늘리고 줄인다. 정책은 공식 1.15.4 getting-started cloudformation.yaml의
   #   NodeLifecycle·IAMIntegration·EKSIntegration·ZonalShift·ResourceDiscovery를 한 인라인 정책으로(Interruption=SQS는 뺌, lab-D033 A안).
   #   클러스터 이름 → app-bird-3, 노드 역할 → 기존 app-bird-3-eks-node(관리형 노드와 같은 역할이라 접근 항목이 이미 있음).
@@ -983,6 +1034,9 @@ Outputs:
   LokiRoleArn:
     Value: !GetAtt LokiRole.Arn
     Export: { Name: app-bird-3-loki-role }
+  GrafanaRoleArn:
+    Value: !GetAtt GrafanaRole.Arn
+    Export: { Name: app-bird-3-grafana-role }
   KarpenterRoleArn:
     Value: !GetAtt KarpenterRole.Arn
     Export: { Name: app-bird-3-karpenter-role }

@@ -6,3 +6,4 @@ namespace: monitoring
 chart: kube-prometheus-stack
 repoURL: https://prometheus-community.github.io/helm-charts
 version: 94.5.0         # 2026-12-04 최신(operator v0.95.2). grafana 14.7.1·kube-state-metrics 9.1.1·node-exporter 6.0.0 포함
+manifests: true         # manifests/ 폴더(CloudWatch 대시보드 ConfigMap)도 같은 Application으로 배포

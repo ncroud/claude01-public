@@ -54,6 +54,8 @@ grafana:
     existingSecret: grafana-admin   # install.sh가 만듦(깃·SSM에 값 없음)
     userKey: admin-user
     passwordKey: admin-password
+  serviceAccount:
+    name: kube-prometheus-stack-grafana   # 이름 고정: aws/cfn/cluster.yaml GrafanaIdentity(Pod Identity)가 이 이름을 씀
   persistence:
     enabled: false               # 대시보드·데이터 소스는 깃(차트 기본 대시보드 + 나중에 우리 것), 다시 떠도 같음
   resources:
@@ -66,3 +68,8 @@ grafana:
       access: proxy
       url: http://loki.monitoring.svc.cluster.local:3100
       jsonData: { maxLines: 1000 }
+    - name: CloudWatch           # CloudFront·ALB 기본 지표(무료 지표, 조회 요금만). 권한: Pod Identity → 역할 app-bird-3-grafana
+      uid: cloudwatch
+      type: cloudwatch
+      access: proxy
+      jsonData: { authType: default, defaultRegion: ap-northeast-2 }   # default = AWS SDK 기본 경로(Pod Identity 포함)

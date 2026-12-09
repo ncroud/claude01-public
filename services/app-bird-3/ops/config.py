@@ -234,6 +234,7 @@ def copies(pf: dict, apps: dict) -> list:
     for f in sorted((SVC / "cluster").rglob("*")):
         if f.suffix not in (".yaml", ".yml") or not f.is_file(): continue
         for r in sorted(set(REGION.findall(f.read_text()))):
+            if r == "us-east-1" and f.name == "dashboard-cloudwatch.yaml": continue  # CloudFront 지표는 AWS가 us-east-1에만 둠
             if r != pf["region"]: e.append(f"{f.relative_to(SVC)}: 리전 {r} ≠ settings.yaml region {pf['region']}")
     # 원본 도메인: 앱 Ingress의 host·external-dns hostname은 app.yaml web.originDomain
     for n, a in apps.items():
