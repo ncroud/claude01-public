@@ -612,3 +612,22 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 원인: CloudFormation은 서로 의존하지 않는 자원을 동시에 지운다. Loki의 S3 권한(Pod Identity)이 노드그룹보다 먼저 지워져, 노드 drain 때 Loki가 종료하며 올리려던 메모리·WAL 로그(약 10분)가 S3에 못 올라갔다.
 - 대책: ① `down.sh`에 logs 단계(dns 뒤, cluster 앞): ArgoCD 동기화 멈춤 → Loki 0개로 정상 종료(`flush_on_shutdown`) → `loki-0` 삭제 대기(3분 넘으면 멈춤). ② `cluster.yaml` 두 노드그룹에 `DependsOn: LbcIdentity, ExternalDnsIdentity, LokiIdentity, KarpenterIdentity` → 지울 때 노드가 먼저, 권한은 나중(안전장치).
 - 판단: 다음 끄기 직전 MARKER를 다시 찍고, 그 다음 켜기에서 마지막 번호까지 보이면 확인 완료. `infrastructure.md` 6장 유실 표 갱신.
+
+### 실험 14. 켠 직후 앱 노드 스팟 회수 → Karpenter 대신 띄움 → 합치기로 되돌림(계획 밖, 실제 발생)
+- 계기: Karpenter 시험 전 시작 상태에서 앱 노드 나이(18분)가 관리 노드(32분)보다 짧아 원인 조회.
+- 명령: `kubectl get events -A`(NodeNotReady·Disrupt), 앱 노드그룹 ASG `describe-scaling-activities`, `kubectl -n karpenter logs deploy/karpenter`.
+- 결과(UTC):
+| 시각 | 일 |
+|---|---|
+| 02:02:08 | 앱 노드그룹 노드 시작(켜기) |
+| **02:15:54** | **EC2 스팟 중단 예고**로 ASG가 노드를 서비스에서 뺌(켠 지 14분) |
+| 02:15:56 | Karpenter: 갈 곳 없는 파드(CoreDNS 등) 발견 → nodeclaim `app-vkrhs` 생성 |
+| 02:15:58 | Karpenter 노드 시작 요청 |
+| 02:16:04 | ASG가 대신할 노드 시작(0 → 1) |
+| 02:16:28 | Karpenter 노드 준비 완료(예고 뒤 약 34초) → 파드가 먼저 그쪽으로 |
+| 02:21:46 | Karpenter 합치기 **Underutilized**: 노드에 taint → 파드를 노드그룹 새 노드로 옮김 |
+| 02:22:55 | Karpenter 노드·nodeclaim 삭제 |
+- 판단:
+  - `infrastructure.md` 10-16 "스팟 회수 때 노드 종류별 차이와 합치기"에서 예상한 흐름이 그대로 일어남: 재조정 권고 없이 2분 예고만 옴 → Karpenter 노드가 먼저 뜸 → 약 5분 뒤 합치기가 파드를 노드그룹 노드로 돌려놓고 Karpenter 노드를 지움. Karpenter 노드 비용은 약 7분.
+  - 앱 파드 2개가 회수된 한 노드에 함께 있어, 예고부터 새 노드에 파드가 뜰 때까지(약 1분 안팎) 앱이 잠깐 멈췄을 수 있음(응답 기록 미확인). 파드를 두 노드에 나누는 것은 노드 2대 이상일 때만 의미가 있어 지금(앱 노드 1대)은 그대로 둠.
+  - 같은 날 켠 지 14분 만에 회수됨 → 스팟 회수가 드물지 않음. 로그(Loki)는 관리 노드라 영향 없음.
