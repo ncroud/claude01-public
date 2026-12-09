@@ -90,6 +90,21 @@ ArgoCD가 Git에서:   LB Controller, external-dns → 앱 → 관측 → Karpen
 - 순서가 필요한 곳은 ArgoCD sync wave로 정한다(예: Prometheus Operator CRD 먼저).
 - 파드가 쓰는 AWS 권한(Pod Identity 역할)은 `lab-cluster` 스택이 먼저 만든다.
 
+**ArgoCD 구조: ApplicationSet(app-of-apps 아님, 2026-12-09 사용자 확인)**
+- `cluster/argocd/install.sh`가 ArgoCD 설치 뒤 `projects.yaml`(AppProject)·`appset-platform.yaml`·`appset-apps.yaml`을 직접 `kubectl apply`. `appset-apps.yaml`은 apply 전에 `sed`로 `__REGISTRY__`(ECR 주소)·`__ORIGIN_SECRETS__`(앱별 CloudFront 비밀 헤더 위치)를 채움.
+- `appset-platform.yaml`: Git의 `cluster/platform/*/component.yaml`마다 Application 하나(부품). `appset-apps.yaml`: `cluster/apps/*/app.yaml`마다 Application 하나(앱). 새 부품·앱은 폴더와 설정 파일 하나만 추가.
+
+| | ApplicationSet(지금) | app-of-apps |
+|---|---|---|
+| Application 만드는 쪽 | Git 파일을 찾아 같은 틀(템플릿)로 자동 생성 | 사람이 Application YAML을 하나씩 작성, 부모 Application이 그 폴더를 동기화 |
+| 새 부품 추가 | 폴더 + 짧은 설정 파일 | Application YAML 전체 |
+| 공통 설정 변경 | 템플릿 한 곳 | 자식 YAML 전부 |
+| 부품마다 다르게 | 템플릿 조건(예: `manifests: true` templatePatch) | 각 YAML을 자유롭게 |
+| 맨 위 관리 | ApplicationSet은 `install.sh`가 apply → **ArgoCD가 Git에서 자동 반영하지 않음** | 부모까지 Git에서 동기화 |
+
+- **판단(사용자 2026-12-09 동의): ApplicationSet 유지.** 부품·앱이 같은 틀이라 찍어내기가 맞고(app-of-apps면 비슷한 YAML 11개를 손으로 맞춰야 해 lab-D032 값 일치와 반대), 켤 때마다 새로 설치하므로 ApplicationSet 반영이 늦어지는 일이 없다.
+- 바꿀 때: 클러스터를 오래 켜 두는 운영 단계 → 부모 Application 하나가 `projects.yaml`·ApplicationSet 2개를 관리(섞는 방식). 걸림돌은 `install.sh`의 `sed` 치환(부모 Application은 Git 파일을 그대로 씀) → 값을 다른 방식으로 넘겨야 함. lab-Q36 이월 후보.
+
 ## 4. 앱 교체 (lab-D001)
 | 구분 | 항목 | 앱을 바꿀 때 |
 |---|---|---|
