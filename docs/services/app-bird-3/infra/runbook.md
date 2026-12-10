@@ -109,6 +109,7 @@ cd ~/claude01 && S=$(date -u +%s); bash services/app-bird-3/ops/down.sh 2>&1 | t
 ```
 
 ## 2. 끄기 (자동 + 손 하나)
+- 깊게 지우기(2026-12-10~, 미실측): `down.sh --level app --purge all`(CloudFront·인증서·화면 버킷·파드 역할까지) / `--level data --purge all`(+ DynamoDB 백업 후 삭제·ECR). DynamoDB는 백업 버킷에 지운 시각 이름으로 저장하고 테이블 이름을 입력해야 지움. 다시 켜기 `up.sh`: 빈 테이블은 최신 백업으로 되살림(`RESTORE=<시각>|none`), 이미지·화면 파일은 Actions `app-bird-3-image`·`app-bird-3-frontend` 실행(없으면 up.sh가 지운 기록과 함께 알려 줌). 백업 목록: `python3 services/app-bird-3/ops/backup.py list app-bird-3-data`.
 ```bash
 cd ~/claude01 && bash services/app-bird-3/ops/down.sh
 ```

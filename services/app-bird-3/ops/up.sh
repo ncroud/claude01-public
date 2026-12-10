@@ -22,6 +22,9 @@ gate() {   # $1 warn|stop
   bash "$SVC/ops/check/check-manual.sh" || ok=0
   ((ok)) && return 0
   [[ $1 == warn ]] && { echo "   ⚠ 위 ❌는 지금은 경고만: cluster 단계 직전에 다시 확인하고 그때도 있으면 멈춤(troubleshooting.md, 배포 키 runbook 4-5 B, 이미지는 Actions app-bird-3-image)"; return 0; }
+  local a w; for a in $(cfg apps); do   # 일부러 지운 이미지면 언제·어느 명령으로 지웠는지(lab-D036 g)
+    w=$(python3 "$OPS/backup.py" why "ecr-$a" 2>/dev/null); [[ -n $w ]] && echo "   ℹ [$a] 앱 이미지: $w → Actions app-bird-3-image 실행"
+  done
   die "cluster 단계 직전 점검 실패(위 ❌) → 클러스터를 만들지 않음(비용 0). 채운 뒤: bash services/app-bird-3/ops/up.sh --from cluster"
 }
 step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생성 + 남아야 할 것·손으로 할 것(경고만)
@@ -75,7 +78,7 @@ step_edge() {
   done
 }
 step_app() {
-  local a cert ov
+  local a b w cert ov
   for a in $(apps); do
     params "$a" app
     if [[ -n $(cfg get "$a" web.domain) ]]; then
@@ -86,6 +89,12 @@ step_app() {
     deploy $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
   done
   unset ov P
+  for a in $(apps); do   # 화면 파일이 없으면 알림만(클러스터와 상관없음, lab-D036 g)
+    b=$(cfg get "$a" web.frontendBucket); [[ -n $b ]] || continue
+    aws s3api head-object --bucket "$b" --key index.html >/dev/null 2>&1 && continue
+    w=$(python3 "$OPS/backup.py" why "frontend-$a" 2>/dev/null)
+    echo "   ⚠ [$a] 화면 파일 없음(${w:-지운 기록 없음, 원인 확인}) → Actions app-bird-3-frontend 실행"
+  done
 }
 step_cluster() {
   echo "   ▶ 클러스터 만들기 전 점검(빠진 것이 있으면 멈춤)"; gate stop

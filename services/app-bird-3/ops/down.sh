@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # app-bird-3 끄기(lab-D029, runbook 4-4 F 2026-12-04 실측 순서). 비용 나는 cluster 스택만 지우고 나머지는 남긴다.
 # CloudShell에서 저장소 맨 위로부터: bash services/app-bird-3/ops/down.sh [옵션]   옵션은 up.sh와 같다(--list·--pause·--only·--skip·--from·--to·--dry-run)
+# 지우기 수준(lab-D036, 기본 cluster = 비용 드는 것만):
+#   --level app    + 앱별 app·edge 스택(CloudFront·레코드 등). 남김 자원(버킷·인증서·파드 역할)은 남음
+#   --level data   + 앱별 data 스택. 남김 자원(테이블·ECR)은 남음
+#   --purge a,b|all  남김 자원 중 골라 지움: frontend cflogs cert podrole(app 이상), dynamodb ecr(data). all = 그 수준의 전부
+#     dynamodb는 백업 버킷에 JSON 백업(지운 시각 이름) → 건수 확인 → 테이블 이름 직접 입력(또는 CONFIRM=<테이블>) 뒤 삭제
+#     frontend·ecr은 백업 없이 지우고 지운 기록을 남김(다시 만들기: Actions app-bird-3-frontend·app-bird-3-image)
+#   백업 버킷(app-bird-3-backup)과 손으로 할 것(ops/manual.yaml)은 어떤 수준에서도 지우지 않음. base(--level all)는 아직 없음(lab-Q44)
 # 순서가 중요하다: 앱(Ingress)을 먼저 지워야 LB Controller가 ALB를 정리한다. ALB가 남으면 멈춘다.
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
@@ -67,9 +74,93 @@ step_cluster() {
     || die "스택 삭제 실패 → 비용이 계속 날 수 있음. 콘솔 CloudFormation 이벤트 확인"
   echo "   ✅ cluster 스택 삭제"
 }
-step_check() { bash "$SVC/ops/check/check-keep.sh" post || die "남은 자원 있음(위 ❌ 목록)"; }
+# --- 지우기 수준(lab-D036, lab-Q44 ⑤⑦⑨). 이름은 설정에서 계산해 몇 번 다시 돌려도 같다(없으면 건너뜀) ---
+APP_KEYS=" frontend cflogs cert podrole "; DATA_KEYS=" dynamodb ecr "
+picked() { [[ $purge == *",all,"* || $purge == *",$1,"* ]]; }
+check_level() {   # 잘못 고른 조합은 아무것도 지우기 전에 멈춘다
+  local k; for k in ${purge//,/ }; do
+    [[ $k == all ]] && continue
+    [[ $APP_KEYS$DATA_KEYS == *" $k "* ]] || die "--purge 모르는 항목 '$k'(가능:$APP_KEYS$DATA_KEYS)"
+    [[ $DATA_KEYS == *" $k "* && $level != data ]] && die "--purge $k 는 --level data 와 함께"
+    [[ $level == cluster ]] && die "--purge 는 --level app 또는 data 와 함께"
+  done
+  # ③(남은 자원 가져오기) 전까지: 이름이 고정된 남김 자원을 남기면 다시 켤 때 같은 이름으로 만들다 실패한다 → 함께 지우게 함
+  local need=" frontend cflogs podrole " k; [[ $level == data ]] && need+="dynamodb ecr "
+  [[ $level == cluster ]] && return 0
+  for k in $need; do picked "$k" || die "--level $level 은 지금 --purge 에 $k 도 필요(남기면 다시 켤 때 이름이 겹쳐 실패, lab-Q44 ③ 전). 전부: --purge all"; done
+  return 0
+}
+del_stack() {   # $1 스택 $2 리전
+  stack_exists "$1" "$2" || { echo "   $1 없음"; return; }
+  aws cloudformation delete-stack --region "$2" --stack-name "$1"
+  aws cloudformation wait stack-delete-complete --region "$2" --stack-name "$1" || die "$1 삭제 실패(콘솔 CloudFormation 이벤트)"
+  echo "   ✅ $1 삭제(남김 자원은 남음)"
+}
+step_stacks() {
+  [[ $level == cluster ]] && { echo "   --level cluster: 스택은 남김"; return; }
+  local a; for a in $(cfg apps); do
+    del_stack $NAME-app-$a "$AWS_REGION"        # CloudFront 지우기에 15분쯤 걸릴 수 있음
+    del_stack $NAME-app-$a-edge "$EDGE_REGION"
+    [[ $level == data ]] && del_stack $NAME-app-$a-data "$AWS_REGION"
+  done; return 0
+}
+cert_arn() { aws acm list-certificates --region "$2" --query "CertificateSummaryList[?DomainName=='$1'].CertificateArn | [0]" --output text; }
+del_role() {
+  aws iam get-role --role-name "$1" >/dev/null 2>&1 || { echo "   역할 $1 없음"; return; }
+  local p; for p in $(aws iam list-role-policies --role-name "$1" --query PolicyNames --output text); do aws iam delete-role-policy --role-name "$1" --policy-name "$p"; done
+  for p in $(aws iam list-attached-role-policies --role-name "$1" --query 'AttachedPolicies[].PolicyArn' --output text); do aws iam detach-role-policy --role-name "$1" --policy-arn "$p"; done
+  aws iam delete-role --role-name "$1" && echo "   ✅ 역할 $1 삭제"
+}
+step_purge() {
+  [[ -z $purge ]] && { echo "   --purge 없음: 남김 자원은 그대로(다시 켜면 이어서 씀)"; return; }
+  local a b c t ans
+  export BACKUP_CMD="down.sh --level $level --purge ${purge//,/ }"
+  for a in $(cfg apps); do
+    b=$(cfg get "$a" web.frontendBucket)
+    if picked frontend && [[ -n $b ]]; then
+      python3 "$OPS/backup.py" mark "frontend-$a" "화면 파일 버킷 $b (다시 만들기: Actions app-bird-3-frontend)"
+      python3 "$OPS/backup.py" empty "$b"; aws s3api delete-bucket --bucket "$b" 2>/dev/null && echo "   ✅ 버킷 $b 삭제(화면 파일, 백업 없음)"
+    fi
+    if picked cflogs && [[ -n $b ]]; then
+      python3 "$OPS/backup.py" empty "$b-cflogs"; aws s3api delete-bucket --bucket "$b-cflogs" 2>/dev/null && echo "   ✅ 버킷 $b-cflogs 삭제(접속 로그, 버림)"
+    fi
+    if picked cert; then
+      for c in "$(cfg get "$a" web.originDomain)|$AWS_REGION" "$(cfg get "$a" web.domain)|$EDGE_REGION"; do
+        [[ ${c%%|*} ]] || continue
+        t=$(cert_arn "${c%%|*}" "${c#*|}"); [[ $t == arn:* ]] || { echo "   인증서 ${c%%|*} 없음"; continue; }
+        aws acm delete-certificate --region "${c#*|}" --certificate-arn "$t" && echo "   ✅ 인증서 ${c%%|*}(${c#*|}) 삭제(다시 켜면 새로 발급)"
+      done
+    fi
+    picked podrole && del_role "$NAME-$a"
+    t=$(cfg get "$a" table)
+    if picked dynamodb && [[ -n $t ]]; then
+      if aws dynamodb describe-table --table-name "$t" >/dev/null 2>&1; then
+        python3 "$OPS/backup.py" save "$t" >/tmp/backup.out || die "[$a] $t 백업 실패 → 테이블을 지우지 않음"
+        head -n -1 /tmp/backup.out
+        if [[ ${CONFIRM:-} != "$t" ]]; then
+          read -r -p "   테이블을 지우려면 이름 '$t'을(를) 그대로 입력: " ans </dev/tty || ans=""
+          [[ $ans == "$t" ]] || die "[$a] 이름이 달라 $t 를 지우지 않음(백업은 남음: $(tail -n 1 /tmp/backup.out))"
+        fi
+        aws dynamodb update-table --table-name "$t" --no-deletion-protection-enabled >/dev/null
+        aws dynamodb delete-table --table-name "$t" >/dev/null && aws dynamodb wait table-not-exists --table-name "$t"
+        echo "   ✅ 테이블 $t 삭제(백업 $(tail -n 1 /tmp/backup.out), 다시 켜면 data 단계가 되살림)"
+      else echo "   테이블 $t 없음"; fi
+    fi
+    if picked ecr; then
+      if aws ecr describe-repositories --repository-names "$NAME/$a" >/dev/null 2>&1; then
+        python3 "$OPS/backup.py" mark "ecr-$a" "ECR $NAME/$a 이미지 (다시 만들기: Actions app-bird-3-image)"
+        aws ecr delete-repository --repository-name "$NAME/$a" --force >/dev/null && echo "   ✅ ECR $NAME/$a 삭제(이미지 백업 없음)"
+      else echo "   ECR $NAME/$a 없음"; fi
+    fi
+  done; return 0
+}
+step_check() {   # cluster 수준은 남아야 할 것까지(post), 그보다 깊으면 비용 남을 위험만(cost)
+  [[ $level == cluster ]] && { bash "$SVC/ops/check/check-keep.sh" post || die "남은 자원 있음(위 ❌ 목록)"; return; }
+  bash "$SVC/ops/check/check-keep.sh" cost || die "비용 나는 자원이 남음(위 ❌ 목록)"
+}
 
-echo "app-bird-3 끄기"
+((list)) || check_level
+echo "app-bird-3 끄기(수준 $level${purge:+, 지움:${purge//,/ }})"
 run_steps \
   "apps|앱 ApplicationSet 삭제 → Ingress·ALB 정리 시작" \
   "alb|ALB 0개까지 기다림(남으면 멈춤)" \
@@ -77,5 +168,7 @@ run_steps \
   "dns|앱별 원본 레코드 정리 확인" \
   "logs|Loki 정상 종료로 남은 로그를 S3에 올림(남으면 멈춤)" \
   "cluster|cluster 스택 삭제(EKS·노드그룹·Pod Identity)" \
-  "check|끄기 뒤 점검(check-keep post)"
+  "stacks|--level app·data: 앱별 app·edge(·data) 스택 삭제(남김 자원은 남음)" \
+  "purge|--purge: 고른 남김 자원 삭제(DynamoDB는 백업 뒤)" \
+  "check|끄기 뒤 점검(cluster: check-keep post, 그보다 깊으면 cost)"
 ((list || dry)) || { echo; echo "끝. 클러스터 비용 0."; }

@@ -8,6 +8,7 @@ AWS CLI만 쓴다(CloudShell에 boto3가 없어도 됨). 항목 값은 화면에
   python3 backup.py list <테이블>              백업 목록(시각·건수는 이름·크기만)
   python3 backup.py mark <무엇> <설명>          백업 없이 지운 기록 deleted/<UTC 시각>-<무엇>.json(무엇·언제·어느 명령)
   python3 backup.py why <무엇>                  가장 최근 지운 기록 한 줄(없으면 아무것도 출력 안 함)
+  python3 backup.py empty <버킷>                버킷 안 객체를 모든 버전까지 지움(버킷 삭제 전, 백업 버킷은 거부)
 종료 코드: 0 성공, 1 실패(건수 다름 등), 2 사용법·준비 안 됨(버킷 없음 등)."""
 import datetime, json, os, subprocess, sys, tempfile
 
@@ -135,12 +136,34 @@ def why(what):
     print(f"{rec['at']} {rec.get('command') or ''} 로 지움 — {rec.get('desc', '')}".replace("  ", " "))
 
 
+def empty(b):
+    if b.startswith("app-bird-3-backup"):
+        sys.exit("중단: 백업 버킷은 비우지 않음")
+    if aws("s3api", "head-bucket", "--bucket", b, check=False).returncode != 0:
+        print(f"   버킷 {b} 없음"); return
+    n = 0
+    while True:
+        r = json.loads(aws("s3api", "list-object-versions", "--bucket", b, "--max-items", "1000", "--output", "json").stdout)
+        objs = [{"Key": o["Key"], "VersionId": o["VersionId"]} for o in (r.get("Versions") or []) + (r.get("DeleteMarkers") or [])]
+        if not objs:
+            break
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"Objects": objs, "Quiet": True}, f); path = f.name
+        try:
+            aws("s3api", "delete-objects", "--bucket", b, "--delete", f"file://{path}")
+        finally:
+            os.unlink(path)
+        n += len(objs)
+    print(f"   버킷 {b} 비움({n}개)")
+
+
 def main(a):
     if len(a) >= 2 and a[0] == "save": return save(a[1])
     if len(a) >= 2 and a[0] == "restore": return restore(a[1], a[2] if len(a) > 2 else "latest")
     if len(a) >= 2 and a[0] == "list": return list_(a[1])
     if len(a) >= 3 and a[0] == "mark": return mark(a[1], " ".join(a[2:]))
     if len(a) >= 2 and a[0] == "why": return why(a[1])
+    if len(a) >= 2 and a[0] == "empty": return empty(a[1])
     print(__doc__, file=sys.stderr); sys.exit(2)
 
 

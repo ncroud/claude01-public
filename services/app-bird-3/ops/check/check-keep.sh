@@ -6,8 +6,8 @@
 # 하나라도 실패하면 끝에 목록을 보여 주고 종료 코드 1. 권한이 없어 못 본 항목은 "확인 불가"로 실패 처리.
 # 비밀 값은 화면에 내지 않는다(CloudFront 헤더는 SSM 값과 같은지만 비교).
 set -uo pipefail
-mode=${1:?사용: bash check-keep.sh pre|post}
-[[ $mode == pre || $mode == post ]] || { echo "사용: bash check-keep.sh pre|post" >&2; exit 2; }
+mode=${1:?사용: bash check-keep.sh pre|post|cost}
+[[ $mode == pre || $mode == post || $mode == cost ]] || { echo "사용: bash check-keep.sh pre|post|cost" >&2; exit 2; }   # cost = 남을 위험(D)만(down.sh --level app·data 뒤, 지운 스택의 A·B는 안 봄)
 
 here="$(cd "$(dirname "$0")" && pwd)"
 cfg() { python3 "$here/../config.py" "$@"; }   # 값: settings.yaml(공통) + cluster/apps/<앱>/app.yaml(앱)
@@ -23,6 +23,7 @@ q() { local d=$1; shift; if ! out=$("$@" 2>/tmp/check-keep.err); then bad "$d: �
 has()  { local d=$1; shift; q "$d" "$@" || return; [[ -n $out && $out != None ]] && ok "$d" || bad "$d: 없음"; }
 none() { local d=$1; shift; q "$d" "$@" || return; [[ -z $out || $out == None || $out == 0 ]] && ok "$d: 0개" || bad "$d: 남음 → $out"; }
 
+if [[ $mode != cost ]]; then
 echo "== A 무료 유지 =="
 for r in eks-cluster eks-node lbc external-dns loki grafana karpenter $APPS; do   # ci 역할은 클러스터와 상관없어 ops/manual.yaml에서 알림만
   has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
@@ -69,8 +70,9 @@ for APP in $APPS; do
     bad "CloudFront $DOMAIN: 없음 또는 확인 불가"
   fi
 done
+fi
 
-if [[ $mode == post ]]; then
+if [[ $mode == post || $mode == cost ]]; then
   echo "== D 남을 위험(0개여야 함) =="
   none "EKS 클러스터 $NAME" aws eks list-clusters --region $R --query "clusters[?@=='$NAME']" --output text
   none "실행 중 EC2(Service=$NAME)" aws ec2 describe-instances --region $R --filters Name=tag:Service,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
