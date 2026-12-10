@@ -4,10 +4,12 @@
 # 지우기 수준(lab-D036, 기본 cluster = 비용 드는 것만):
 #   --level app    + 앱별 app·edge 스택(CloudFront·레코드 등). 남김 자원(버킷·인증서·파드 역할)은 남음
 #   --level data   + 앱별 data 스택. 남김 자원(테이블·ECR)은 남음
-#   --purge a,b|all  남김 자원 중 골라 지움: frontend cflogs cert podrole(app 이상), dynamodb ecr(data). all = 그 수준의 전부
+#   --level all    + base 스택과 그 자원 전부(VPC·서브넷·역할 7개·Loki 버킷과 로그·실행 템플릿) + 비밀 헤더 SSM(켤 때 다시 만듦).
+#                  --purge all 필요, 'app-bird-3' 직접 입력(또는 CONFIRM_ALL=app-bird-3) 확인. 다시 켜면 up.sh가 전부 새로 만든다
+#   --purge a,b|all  남김 자원 중 골라 지움: frontend cflogs cert podrole(app 이상), dynamodb ecr(data 이상). all = 그 수준의 전부
 #     dynamodb는 백업 버킷에 JSON 백업(지운 시각 이름) → 건수 확인 → 테이블 이름 직접 입력(또는 CONFIRM=<테이블>) 뒤 삭제
 #     frontend·ecr은 백업 없이 지우고 지운 기록을 남김(다시 만들기: Actions app-bird-3-frontend·app-bird-3-image)
-#   백업 버킷(app-bird-3-backup)과 손으로 할 것(ops/manual.yaml)은 어떤 수준에서도 지우지 않음. base(--level all)는 아직 없음(lab-Q44)
+#   백업 버킷(app-bird-3-backup)과 손으로 할 것(ops/manual.yaml)은 어떤 수준에서도 지우지 않음. 배포 키 SSM도 손 항목이라 남김
 # 순서가 중요하다: 앱(Ingress)을 먼저 지워야 LB Controller가 ALB를 정리한다. ALB가 남으면 멈춘다.
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
@@ -81,11 +83,11 @@ check_level() {   # 잘못 고른 조합은 아무것도 지우기 전에 멈춘
   local k; for k in ${purge//,/ }; do
     [[ $k == all ]] && continue
     [[ $APP_KEYS$DATA_KEYS == *" $k "* ]] || die "--purge 모르는 항목 '$k'(가능:$APP_KEYS$DATA_KEYS)"
-    [[ $DATA_KEYS == *" $k "* && $level != data ]] && die "--purge $k 는 --level data 와 함께"
+    [[ $DATA_KEYS == *" $k "* && $level != data && $level != all ]] && die "--purge $k 는 --level data 또는 all 과 함께"
     [[ $level == cluster ]] && die "--purge 는 --level app 또는 data 와 함께"
   done
   # ③(남은 자원 가져오기) 전까지: 이름이 고정된 남김 자원을 남기면 다시 켤 때 같은 이름으로 만들다 실패한다 → 함께 지우게 함
-  local need=" frontend cflogs podrole " k; [[ $level == data ]] && need+="dynamodb ecr "
+  local need=" frontend cflogs podrole " k; [[ $level == data || $level == all ]] && need+="dynamodb ecr "
   [[ $level == cluster ]] && return 0
   for k in $need; do picked "$k" || die "--level $level 은 지금 --purge 에 $k 도 필요(남기면 다시 켤 때 이름이 겹쳐 실패, lab-Q44 ③ 전). 전부: --purge all"; done
   return 0
@@ -101,7 +103,7 @@ step_stacks() {
   local a; for a in $(cfg apps); do
     del_stack $NAME-app-$a "$AWS_REGION"        # CloudFront 지우기에 15분쯤 걸릴 수 있음
     del_stack $NAME-app-$a-edge "$EDGE_REGION"
-    [[ $level == data ]] && del_stack $NAME-app-$a-data "$AWS_REGION"
+    [[ $level == data || $level == all ]] && del_stack $NAME-app-$a-data "$AWS_REGION"
   done; return 0
 }
 cert_arn() { aws acm list-certificates --region "$2" --query "CertificateSummaryList[?DomainName=='$1'].CertificateArn | [0]" --output text; }
@@ -109,6 +111,8 @@ del_role() {
   aws iam get-role --role-name "$1" >/dev/null 2>&1 || { echo "   역할 $1 없음"; return; }
   local p; for p in $(aws iam list-role-policies --role-name "$1" --query PolicyNames --output text); do aws iam delete-role-policy --role-name "$1" --policy-name "$p"; done
   for p in $(aws iam list-attached-role-policies --role-name "$1" --query 'AttachedPolicies[].PolicyArn' --output text); do aws iam detach-role-policy --role-name "$1" --policy-arn "$p"; done
+  for p in $(aws iam list-instance-profiles-for-role --role-name "$1" --query 'InstanceProfiles[].InstanceProfileName' --output text); do
+    aws iam remove-role-from-instance-profile --instance-profile-name "$p" --role-name "$1" 2>/dev/null || echo "   ⚠ 인스턴스 프로파일 $p 에서 $1 빼기 실패(권한 밖 이름, 루트로)"; done
   aws iam delete-role --role-name "$1" && echo "   ✅ 역할 $1 삭제"
 }
 step_purge() {
@@ -154,6 +158,50 @@ step_purge() {
     fi
   done; return 0
 }
+# --level all: base 자원은 모두 남김(Retain) 설정이라 스택만 지우면 남는다 → 스택을 지운 뒤 이름·태그로 찾아 직접 지운다(lab-D036 k).
+# 이름으로 찾으므로 스택이 이미 없고 자원만 남은 경우에도 같게 동작(몇 번 다시 돌려도 같음)
+del_vpc() {   # $1 VPC ID. 남은 네트워크 인터페이스가 있으면(ALB·노드 잔재) 지우지 않고 멈춤
+  local v=$1 x n
+  n=$(aws ec2 describe-network-interfaces --filters Name=vpc-id,Values=$v --query 'length(NetworkInterfaces)' --output text)
+  [[ $n == 0 ]] || die "VPC $NAME 에 네트워크 인터페이스 ${n}개가 남음 → VPC를 지우지 않고 멈춤(aws ec2 describe-network-interfaces --filters Name=vpc-id,Values=<VPC>)"
+  x=$(aws ec2 describe-vpc-endpoints --filters Name=vpc-id,Values=$v --query 'VpcEndpoints[].VpcEndpointId' --output text)
+  if [[ -n $x ]]; then aws ec2 delete-vpc-endpoints --vpc-endpoint-ids $x >/dev/null
+    for n in $(seq 1 30); do [[ -z $(aws ec2 describe-vpc-endpoints --filters Name=vpc-id,Values=$v Name=vpc-endpoint-state,Values=available,deleting --query 'VpcEndpoints[].VpcEndpointId' --output text) ]] && break; sleep 5; done
+  fi
+  for x in $(aws ec2 describe-internet-gateways --filters Name=attachment.vpc-id,Values=$v --query 'InternetGateways[].InternetGatewayId' --output text); do
+    aws ec2 detach-internet-gateway --internet-gateway-id $x --vpc-id $v; aws ec2 delete-internet-gateway --internet-gateway-id $x; done
+  for x in $(aws ec2 describe-subnets --filters Name=vpc-id,Values=$v --query 'Subnets[].SubnetId' --output text); do aws ec2 delete-subnet --subnet-id $x; done
+  for x in $(aws ec2 describe-route-tables --filters Name=vpc-id,Values=$v --query 'RouteTables[?!(Associations[?Main])].RouteTableId' --output text); do aws ec2 delete-route-table --route-table-id $x; done
+  for x in $(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$v --query "SecurityGroups[?GroupName!='default'].GroupId" --output text); do aws ec2 delete-security-group --group-id $x; done
+  aws ec2 delete-vpc --vpc-id $v && echo "   ✅ VPC $NAME 삭제(서브넷·게이트웨이·엔드포인트 포함)"
+}
+step_base() {
+  [[ $level == all ]] || { echo "   --level $level: base는 남김"; return; }
+  cluster_exists && die "클러스터가 아직 있음 → base를 지우지 않음"
+  if [[ ${CONFIRM_ALL:-} != "$NAME" ]]; then
+    local ans; read -r -p "   base(VPC·역할·Loki 로그)까지 지우려면 '$NAME' 그대로 입력: " ans </dev/tty || ans=""
+    [[ $ans == "$NAME" ]] || die "입력이 달라 base를 지우지 않음"
+  fi
+  local v n   # 지우기 전에 먼저: VPC에 남은 네트워크 인터페이스(ALB·노드 잔재)가 있으면 아무것도 지우지 않고 멈춤
+  for v in $(aws ec2 describe-vpcs --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text); do
+    n=$(aws ec2 describe-network-interfaces --filters Name=vpc-id,Values=$v --query 'length(NetworkInterfaces)' --output text)
+    [[ $n == 0 ]] || die "VPC $NAME 에 네트워크 인터페이스 ${n}개가 남음 → base를 지우지 않고 멈춤(aws ec2 describe-network-interfaces --filters Name=vpc-id,Values=<VPC>)"
+  done
+  export BACKUP_CMD="down.sh --level all --purge ${purge//,/ }"
+  del_stack $NAME-base "$AWS_REGION"
+  local x r
+  x=$(awk '/BucketName: app-bird-3-loki/{print $2}' "$CFN/base.yaml")
+  if aws s3api head-bucket --bucket "$x" >/dev/null 2>&1; then
+    python3 "$OPS/backup.py" mark loki "Loki 로그 버킷 $x (로그는 버림, 다시 켜면 base 단계가 빈 버킷을 만듦)"
+    python3 "$OPS/backup.py" empty "$x"; aws s3api delete-bucket --bucket "$x" && echo "   ✅ 버킷 $x 삭제(로그 버림)"
+  else echo "   Loki 버킷 없음"; fi
+  aws ec2 delete-launch-template --launch-template-name $NAME-node >/dev/null 2>&1 && echo "   ✅ 실행 템플릿 $NAME-node 삭제" || echo "   실행 템플릿 없음"
+  for r in eks-cluster eks-node lbc external-dns loki grafana karpenter; do del_role "$NAME-$r"; done
+  for x in $(aws ec2 describe-vpcs --filters Name=tag:Name,Values=$NAME --query 'Vpcs[].VpcId' --output text); do del_vpc "$x"; done
+  for x in $(cfg secrets | cut -d" " -f2); do
+    aws ssm delete-parameter --name "$x" 2>/dev/null && echo "   ✅ SSM $x 삭제(켤 때 무작위로 다시 만듦)"; done
+  return 0
+}
 step_check() {   # cluster 수준은 남아야 할 것까지(post), 그보다 깊으면 비용 남을 위험만(cost)
   [[ $level == cluster ]] && { bash "$SVC/ops/check/check-keep.sh" post || die "남은 자원 있음(위 ❌ 목록)"; return; }
   bash "$SVC/ops/check/check-keep.sh" cost || die "비용 나는 자원이 남음(위 ❌ 목록)"
@@ -168,7 +216,8 @@ run_steps \
   "dns|앱별 원본 레코드 정리 확인" \
   "logs|Loki 정상 종료로 남은 로그를 S3에 올림(남으면 멈춤)" \
   "cluster|cluster 스택 삭제(EKS·노드그룹·Pod Identity)" \
-  "stacks|--level app·data: 앱별 app·edge(·data) 스택 삭제(남김 자원은 남음)" \
+  "stacks|--level app·data·all: 앱별 app·edge(·data) 스택 삭제(남김 자원은 남음)" \
   "purge|--purge: 고른 남김 자원 삭제(DynamoDB는 백업 뒤)" \
+  "base|--level all: base 스택과 자원 전부(VPC·역할·Loki 버킷·실행 템플릿)·비밀 헤더 삭제" \
   "check|끄기 뒤 점검(cluster: check-keep post, 그보다 깊으면 cost)"
 ((list || dry)) || { echo; echo "끝. 클러스터 비용 0."; }
