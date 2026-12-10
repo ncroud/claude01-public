@@ -32,7 +32,7 @@ def main() -> None:
     r = seed(boto3.client("ssm", region_name=REGION), boto3.resource("dynamodb", region_name=REGION).Table(table), param)
     msg = {"있음": "✅ 관리자 이미 있음(그대로 둠)",
            "등록": "✅ 관리자 등록(SSM 보관 값)",
-           "보관 값 없음": f"⚠ 관리자 없음 + SSM {param} 없음 → 손으로 admin-set.py --save-ssm {param} (ops/README)"}[r]
+           "보관 값 없음": f"⚠ 관리자 없음 + SSM {param} 없음 → 손으로 services/app-bird-2/scripts/admin-set.py --settings <앱 settings.json> --save-ssm {param} (manual/README)"}[r]
     print(f"   [{app}] " + msg)
     sys.exit(0)
 

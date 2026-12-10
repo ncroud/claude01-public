@@ -70,7 +70,7 @@
   stage: 4
 - name: 관리자 비밀번호 SSM /app-bird-3/<앱>/admin(aws.admin 앱)
   kind: 꼭 손
-  where: ops/README(admin-set.py --save-ssm), 없으면 admin 단계가 관리자 없이 지나감
+  where: manual/README 관리자 비밀번호(app-bird-2 admin-set.py --save-ssm), 없으면 admin 단계가 관리자 없이 지나감
   check: admin_ssm
   needed: false
   stage: 4

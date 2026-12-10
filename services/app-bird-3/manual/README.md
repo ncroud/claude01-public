@@ -33,6 +33,13 @@ ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp/tmp-apply
 ## 항상 손 (자동화하지 않음)
 - 비밀 값: 앱별 CloudFront 비밀 헤더(아래), `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(runbook 4-5 B).
 
+### 관리자 비밀번호 정하기·SSM 보관 (aws.admin 앱, 처음 한 번·바꿀 때)
+스크립트는 app-bird-2 것을 앱 설정 파일과 함께 쓴다(저장소 맨 위에서, `lab` CloudShell, 처음 한 번 `python3 -m pip install argon2-cffi`):
+```
+python3 services/app-bird-2/scripts/admin-set.py --settings services/app-bird-3/cluster/apps/lab/base/settings.lab.json --save-ssm /app-bird-3/lab/admin
+```
+아이디(Enter = 기본)·비밀번호 2번(화면에 안 보임) → 테이블 관리자 덮어씀 + **로그인 잠금·세션 전부 지움** → SSM에 아이디·해시 보관(비밀번호는 저장 안 함). 확인: `bash services/app-bird-3/ops/check/check-manual.sh | grep 관리자`. 다른 앱은 `cluster/apps/<앱>/base/settings.<앱>.json`, `/app-bird-3/<앱>/admin`. 2026-12-10 lab 실행.
+
 ### 새 앱 비밀 헤더 만들기 (화면 있는 앱, 한 번)
 **자동(2026-12-10, lab-Q44 ①)**: `up.sh` check 단계가 없으면 같은 방식으로 만들고 있으면 둔다. 아래는 손으로 할 때.
 앱마다 값이 달라야 한다(앱끼리 원본 분리). 위치는 `python3 services/app-bird-3/ops/config.py secrets`로 확인(기본 `/app-bird-3/<앱>/origin-verify`, lab만 `/app-bird-3/origin-verify`).
