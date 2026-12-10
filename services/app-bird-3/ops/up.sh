@@ -103,7 +103,14 @@ step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생�
   bash "$SVC/ops/check/check-manual.sh" start || die "완전 기본이 안 됨 → 아무것도 만들지 않고 멈춤(손으로 먼저: runbook 0장, 루트 계정만 있을 때도 여기서 안내)"
   origin_verify
   ensure_tools
-  gate warn
+  # 같은 실행에서 ready 단계가 돌면 전체 점검은 거기서 한 번만(스택을 만든 뒤라 더 정확, 약 40초 절약). --to app 등 ready 전에 끝나면 여기서 경고만
+  if will_ready; then echo "   전체 점검(남아야 할 것·손 항목·AWS 사전 확인)은 ready 단계에서 한 번(빠지면 그때 멈춤)"; else gate warn; fi
+}
+will_ready() {
+  [[ $skip == *",ready,"* ]] && return 1
+  [[ -n $only && $only != *",ready,"* ]] && return 1
+  case $to in check|backup|base|data|edge|app) return 1;; esac
+  return 0
 }
 # 앱별 CloudFront→ALB 비밀 헤더(app.yaml web.originVerifyParam): 없으면 무작위로 만들고, 있으면 그대로 둔다(lab-Q44 ①).
 # 값은 출력하지 않는다. CloudFront(app 단계)와 ALB 규칙(argocd 단계 install.sh)이 같은 SSM 값을 읽어 저절로 맞는다.

@@ -127,7 +127,7 @@ cd ~/claude01 && S=$(date -u +%s); bash services/app-bird-3/ops/down.sh 2>&1 | t
 - 전부 지우기(2026-12-10~, 미실측): `down.sh --level all --purge all` = data 수준 + base(VPC·역할 7개·Loki 버킷과 로그·실행 템플릿) + 비밀 헤더 SSM. `app-bird-3` 입력(또는 `CONFIRM_ALL=app-bird-3`). 남는 것: 백업 버킷, 배포 키 SSM, 손 항목(0장). 다시 켜기는 `up.sh`가 base부터 새로 만듦(lab-D036 j·k).
 - 남은 자원(2026-12-10~, 미실측): 스택은 없는데 남김 자원(버킷·테이블·ECR·역할·VPC 등)이 남았으면 `up.sh`가 목록을 보이고 멈춤. 그대로 쓰기: `up.sh --orphan import`(가져온 뒤 이어서 배포), 새로 만들기: `down.sh --level … --purge`로 지운 뒤 다시.
 - 자원 조회(2026-12-10~): `python3 services/app-bird-3/ops/check/inventory.py --save`(지우기·켜기 앞뒤), 비교 `… --diff <앞 파일> [<뒤 파일>]`. 소속 ⚠ 스택 밖 = 남은 자원.
-- 준비만 확인(2026-12-10~): `up.sh --to ready` = 클러스터 직전까지 만들고 최종 확인(남아야 할 것·손 항목·앱 이미지·도구·AWS 사전 확인: Kubernetes 버전 지원, 스팟 서비스 연결 역할(없으면 만듦), vCPU 한도 ≥ 앱 노드 최대+관리 노드+Karpenter 상한). 빠지면 멈추고 할 일 안내, 다 되면 "✅ 클러스터 준비 완료". 비용 0. 이어서 `up.sh --from cluster`.
+- 준비만 확인(2026-12-10~, 전체 점검은 ready에서 한 번: 같은 실행에 ready가 없을 때만 check에서 경고): `up.sh --to ready` = 클러스터 직전까지 만들고 최종 확인(남아야 할 것·손 항목·앱 이미지·도구·AWS 사전 확인: Kubernetes 버전 지원, 스팟 서비스 연결 역할(없으면 만듦), vCPU 한도 ≥ 앱 노드 최대+관리 노드+Karpenter 상한). 빠지면 멈추고 할 일 안내, 다 되면 "✅ 클러스터 준비 완료". 비용 0. 이어서 `up.sh --from cluster`.
 ```bash
 cd ~/claude01 && bash services/app-bird-3/ops/down.sh
 ```
