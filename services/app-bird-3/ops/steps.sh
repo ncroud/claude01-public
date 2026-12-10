@@ -24,6 +24,17 @@ parse_opts() {
 }
 
 # run_steps "이름|설명" ... : 각 이름에 대해 함수 step_<이름>을 순서대로 실행
+# 걸린 시간(사용자 2026-12-10): 단계마다 끝나면 표시, 끝날 때(멈춰도) 단계별·합계 표를 보여 준다
+TIMES=(); CUR=""; CUR_T0=0; RUN_T0=$SECONDS
+mmss() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
+time_summary() {
+  ((${#TIMES[@]})) || [[ -n $CUR ]] || return 0
+  echo; echo "━━ 걸린 시간"
+  local t; for t in "${TIMES[@]}"; do printf '   %-10s %s\n' "${t% *}" "$(mmss "${t#* }")"; done
+  [[ -n $CUR ]] && printf '   %-10s %s (여기서 멈춤)\n' "$CUR" "$(mmss $((SECONDS - CUR_T0)))"
+  printf '   합계       %s\n' "$(mmss $((SECONDS - RUN_T0)))"
+}
+trap time_summary EXIT
 run_steps() {
   local names=() e n d started=0 hit_from=0
   for e in "$@"; do names+=("${e%%|*}"); done
@@ -42,7 +53,9 @@ run_steps() {
       echo; echo "━━ [$n] $(date -u +%T) UTC $d"
       if ((pause)); then read -r -p "   실행할까요? [Enter=실행 / s=건너뜀 / q=그만] " a </dev/tty
         case $a in s) echo "   건너뜀(손으로 했다면 다음 단계가 이어서 동작)"; [[ $n == "$to" ]] && break; continue;; q) echo "그만"; exit 0;; esac; fi
-      if ((dry)); then echo "   (dry-run: 실행 안 함)"; else "step_$n"; fi
+      if ((dry)); then echo "   (dry-run: 실행 안 함)"; else
+        CUR=$n; CUR_T0=$SECONDS; "step_$n"; CUR=""
+        local el=$((SECONDS - CUR_T0)); echo "   ⏱ $n $(mmss $el)"; TIMES+=("$n $el"); fi
     else echo "━━ [$n] 건너뜀"; fi
     [[ $n == "$to" ]] && break
   done
