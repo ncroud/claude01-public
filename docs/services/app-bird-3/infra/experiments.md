@@ -700,3 +700,30 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 삭제 순서(UTC): 스택 시작 14:37:41 → 앱 Identity 14:37:45(순서 지정에서 뺀 것) → 노드그룹 2개 14:37:50 시작·**14:42:16 완료** → 그 뒤 ExternalDns·Lbc·Loki·Karpenter Identity·PodIdentityAgent 14:42:16 시작·14:42:22 완료 → EKS 클러스터 14:42:23 시작·14:44:25 완료 → 스택 완료 14:44:25.
 - **판단: 노드그룹이 지워진 뒤 권한이 지워짐 → DependsOn 안전장치 정상**(실험 13 원인 차단).
 - 걸린 시간: cluster 단계 **6분 44초**(노드그룹 4분 26초 + 권한 6초 + EKS 2분 2초). check 단계 약 38초(다시 실행한 기록 기준). apps·alb·karpenter·dns·logs 단계 시간은 기록 못 함(시각 없이 실행, CloudTrail 조회 권한 없음) → 다음부터 단계 제목의 UTC 시각(`ops/steps.sh`, main 병합 뒤) 또는 줄마다 시각 붙이기로 켜기·끄기 모두 잼.
+
+## 2026-12-10
+
+### 실험 22. 클러스터 켜기(단계별 시간) + 앱 노드 스팟 중단
+- 명령: `bash services/app-bird-3/ops/up.sh`(단계 제목에 UTC 시각).
+- 단계 시작(UTC)·걸린 시간: check 01:56:05(24초) → base 01:56:29(1분 14초) → data·edge(5초) → app 01:57:48(5분 45초, CloudFront 로그 설정 갱신 탓) → cluster 02:03:33(**11분 11초**) → kubeconfig 02:14:44 → argocd 02:14:48. 전체 시간은 끝 시각을 못 남김.
+- 스팟 중단: 앱 노드그룹 첫 노드 02:12:48 시작 → 02:20:55 "EC2 Spot Instance interruption notice"로 회수 → 대체 노드 02:21:02, Karpenter 노드 02:20:59 → api 파드 02:21:33 200. 켜기 직후 약 8분 만의 회수, 앱은 약 40초 만에 다시 응답.
+- 확인: 역할 `app-bird-3-grafana`, loki·grafana Pod Identity, CloudFront 로그 켜짐, `ipPerMinute` 600, Grafana 파드에 `AWS_CONTAINER_*`. Grafana CloudWatch 데이터 소스는 처음에 logs만 오류 → `logs:DescribeLogGroups` 추가 후 `up.sh --only base`(02:31:52 UPDATE_COMPLETE) → "OK". 대시보드 `app-bird-3-cloudwatch` 있음.
+
+### 실험 23. 부하 6동시 360초: 늘리기 기준 후보 비교(lab-Q24)
+- 명령: CPU 부하 6동시 360초, 02:28:57~02:35:09 UTC.
+- Prometheus(분당): CPU%(요청 700m 대비)·파드 = 02:30 139·2 / 02:31 93·3(대기 1) / 02:32 92·3 / 02:33 106·4 / 02:34 138·5 / 02:35 124·6. CPU 제한(스로틀링) 0~1% → 기준으로 못 씀.
+- 늘리기: HPA 3(약 02:30) → 5(약 02:32) → 6(약 02:33:30). Karpenter nodeclaim 02:30:04·02:32:05(각 약 33~34초에 준비).
+- ALB(분당 요청·5xx·평균 응답): 02:29 20·2·18.5초 / 02:30 15·3·16.4초 / 02:31 32·0·13.0초 / 02:32 37·0·10.3초 / 02:33 45·0·8.3초 / 02:34 46·0·7.7초.
+- 클라이언트 5xx: 503 5건(02:29~02:30). CloudFront 표준 로그 191건 = 200 Miss 186 + 503 OriginError 5, **502 0건**.
+- 판단: CPU 기준이 503만큼 일찍 반응함. 가장 뚜렷한 신호는 응답 시간. 503 비율 기준을 CPU와 OR로 더함(lab-D037).
+
+### 실험 24. 502 재현 시험(짧은 요청, lab-Q38)
+- 명령: `bash ~/tmp-fast-load.sh 6 180 0.5`(대상 `/api/health?r=…`, 6동시, 요청마다 0.5초 쉼).
+- 1차(프록시 전, main `b3557ea`) 02:42:45~02:45:45: 1,982건(분당 약 660) **모두 200**, 502·503·429 0건. 분당 600을 넘었는데 429 없음 → health는 IP 한도에 세지 않는 것으로 추정.
+- 2차(프록시 뒤, main `8379a09`) 03:00:41 시작: 결과는 아래에 이어 적음.
+- 판단: 빠른 정상 요청으로는 502 재현 안 됨. "빠른 429 홍수일 때 502" 가설은 이번 시험으로 확인도 부정도 못 함.
+
+### lab-D037 배포 확인(Envoy 사이드카)
+- main `8379a09` 병합 뒤 ArgoCD가 바로 못 가져감 → `argocd.argoproj.io/refresh=hard`로 새로고침 → 새 파드 2개 `2/2 Running`(새 파드 하나는 잠깐 Pending, 약 30초), lab `Synced/Healthy`.
+- health 200(프록시 거침), HPA `cpu: 0%/100%, 0/5`(기준 2개), Prometheus `sum(envoy_cluster_upstream_rq_total)` 값이 들어옴(헬스 검사는 8080으로 바로 가서 안 셈).
+- 판단: Envoy 설정이 실제로 받아들여짐(미검증 위험 해소).
