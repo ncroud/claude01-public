@@ -636,7 +636,7 @@ Resources:
         - { Key: Service, Value: app-bird-3 }
         - { Key: Env, Value: lab }
 
-  # Grafana(7단계 관측): CloudWatch 기본 지표(CloudFront·ALB) 읽기 전용. 대시보드 cluster/platform/kube-prometheus-stack/manifests
+  # Grafana(7단계 관측): CloudWatch 기본 지표(CloudFront·ALB) 읽기 전용 + 로그 그룹 목록(데이터 소스 연결 점검용, 로그 내용은 못 읽음). 대시보드 cluster/platform/kube-prometheus-stack/manifests
   # 정책은 aws/iam/pod-grafana-policy.json과 같아야 함(check-cfn). 보관 역할(Retain) — 클러스터를 꺼도 남음
   GrafanaRole:
     Type: AWS::IAM::Role
@@ -678,6 +678,14 @@ Resources:
                     "cloudwatch:DescribeAlarmHistory",
                     "tag:GetResources",
                     "ec2:DescribeRegions"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "CloudWatchLogsList",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:DescribeLogGroups"
                   ],
                   "Resource": "*"
                 }
