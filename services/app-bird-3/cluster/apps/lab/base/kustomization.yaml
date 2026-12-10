@@ -8,12 +8,18 @@ resources:
   - 04-service.yaml
   - 05-networkpolicy.yaml   # 자동 생성(ops/config.py gen)
   - 06-scaledobject.yaml    # KEDA 파드 수 규칙(사용자 2026-12-08)
+  - 07-podmonitor.yaml      # 프록시 지표 수집(lab-D037)
 configMapGenerator:
   # 05: 이미지 안 설정은 상용 값(상용 테이블 이름 등)이라 lab 설정을 따로 넣는다. make-settings.sh가 만든다.
   - name: api-settings
     namespace: app-bird-3
     files:
       - settings.json=settings.lab.json
+  # 앱 앞 프록시(Envoy) 설정(lab-D037)
+  - name: proxy-config
+    namespace: app-bird-3
+    files:
+      - envoy.yaml
 # 이미지 태그: 이미지 CI가 ECR push 뒤 바꿔 커밋한다(set-tag.py, lab-D016 방식 A). 손으로 고치지 않는다.
 # 레지스트리 주소(계정 ID)는 Git에 적지 않는다: ArgoCD Application(6단계)과 tmp-apply.sh가 newName을 넣는다.
 images:

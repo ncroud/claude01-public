@@ -14,6 +14,7 @@ metadata:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
     alb.ingress.kubernetes.io/healthcheck-path: /api/health
+    alb.ingress.kubernetes.io/healthcheck-port: "8080"   # 앱 포트로 바로(프록시를 안 거쳐 503 오류율 계산에서 빠짐, lab-D037)
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=70
     # 처리 중인 요청이 가장 적은 파드로 보낸다(2026-12-06 부하 시험). 파드는 동기 계산을 POD_MAX_SYNC개(lab 3, base/03-deployment.yaml)까지 받고 넘으면 바로 503 busy.
     # 기본(돌아가며)이면 다른 파드가 비어 있어도 바쁜 파드로 보내 503이 났다(infra 10-13장)

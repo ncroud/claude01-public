@@ -6,6 +6,7 @@
 # 종료: SIGTERM을 받으면 새 요청을 503으로 막고 진행 중 계산을 최대 POD_DRAIN_SECONDS(기본 320초) 기다린다.
 #   그래서 terminationGracePeriodSeconds는 330. preStop 10초는 ALB가 대상에서 빼는 시간.
 # 헬스: /api/health는 종료 중 503 → readiness만 쓴다. liveness는 포트만 본다(종료 중에 재시작당하지 않게).
+# 프록시(lab-D037): ALB → proxy(8081, Envoy 사이드카) → api(8080). ALB 헬스 검사는 앱 포트로 바로(오류율 계산에서 빠지게, Ingress).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -45,6 +46,28 @@ spec:
         runAsUser: 65532    # distroless nonroot. 이미지 USER가 이름(nonroot)이라 숫자로 적어야 kubelet이 root 아님을 확인한다(2026-12-04 CreateContainerConfigError)
         runAsGroup: 65532
         seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # 앱 앞 프록시(lab-D037): 응답 코드별 개수(503 오류율 기준)를 내보낸다. 사이드카(restartPolicy Always)라
+        # 앱보다 먼저 뜨고 앱이 끝난 뒤에 내려감 → 앱의 종료 대기(최대 320초) 동안 진행 중 요청을 계속 넘김.
+        - name: proxy
+          image: envoyproxy/envoy:distroless-v1.40.2   # 2026-10-27 최신, arm64 있음
+          restartPolicy: Always
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+          ports:
+            - { name: proxy, containerPort: 8081 }
+            - { name: metrics, containerPort: 9901 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 64Mi }
+          readinessProbe:
+            tcpSocket: { port: proxy }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: proxy-config, mountPath: /etc/envoy, readOnly: true }
       containers:
         - name: api
           image: app-bird-3/lab   # 레지스트리 주소와 태그는 tmp-apply.sh가 넣는다(계정 ID를 저장소에 적지 않음)
@@ -81,3 +104,5 @@ spec:
       volumes:
         - name: settings
           configMap: { name: api-settings }
+        - name: proxy-config
+          configMap: { name: proxy-config }

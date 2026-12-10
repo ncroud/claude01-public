@@ -15,3 +15,8 @@ spec:
     - from:   # 공유 ALB(target-type ip, ALB 전용 서브넷)
         - ipBlock: { cidr: 10.0.250.0/27 }
         - ipBlock: { cidr: 10.0.250.32/27 }
+    - from:   # 관측(Prometheus): 프록시 지표 포트만(lab-D037)
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - { port: 9901, protocol: TCP }

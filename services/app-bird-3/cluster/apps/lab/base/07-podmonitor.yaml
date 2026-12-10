@@ -1,0 +1,13 @@
+# Prometheus가 앱 파드 프록시(Envoy) 지표를 가져감(lab-D037). 503 오류율 기준(06-scaledobject.yaml)이 이 값을 쓴다.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: api-proxy
+  namespace: app-bird-3
+spec:
+  selector:
+    matchLabels: { app: api }
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+      interval: 15s

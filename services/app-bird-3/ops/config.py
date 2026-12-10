@@ -59,7 +59,10 @@ def netpol(pf: dict, n: str, a: dict, apps_all: dict) -> str:
              "spec:", "  podSelector: {}", "  policyTypes: [Ingress]", "  ingress:",
              "    - from:   # 같은 앱(네임스페이스) 안", "        - podSelector: {}",
              "    - from:   # 공유 ALB(target-type ip, ALB 전용 서브넷)",
-             f"        - ipBlock: {{ cidr: {net['albSubnetCidrC']} }}", f"        - ipBlock: {{ cidr: {net['albSubnetCidrD']} }}"]
+             f"        - ipBlock: {{ cidr: {net['albSubnetCidrC']} }}", f"        - ipBlock: {{ cidr: {net['albSubnetCidrD']} }}",
+             "    - from:   # 관측(Prometheus): 프록시 지표 포트만(lab-D037)",
+             "        - namespaceSelector:", "            matchLabels: { kubernetes.io/metadata.name: monitoring }",
+             "      ports:", "        - { port: 9901, protocol: TCP }"]
     for o in allow:
         ns = apps_all[o]["namespace"]
         lines += [f"    - from:   # allowFrom: 앱 {o}", "        - namespaceSelector:", f"            matchLabels: {{ kubernetes.io/metadata.name: {ns} }}"]

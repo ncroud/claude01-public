@@ -6,4 +6,4 @@ metadata:
 spec:
   selector: { app: api }
   ports:
-    - { name: http, port: 80, targetPort: http }
+    - { name: http, port: 80, targetPort: proxy }   # 프록시(Envoy)를 거쳐 앱으로(lab-D037). 이름 http는 Ingress가 씀

@@ -1,5 +1,6 @@
 # 파드 수 자동 조정(KEDA → HPA). 사용자 2026-12-08 확정, infra/infrastructure.md 10-14.
-# 기준: 파드 평균 CPU 100%(요청 700m 대비) = 노드에서 계산 2개 이상(코어 꽉 참, 느려지기 한 단계 전).
+# 기준 ① 파드 평균 CPU 100%(요청 700m 대비) = 노드에서 계산 2개 이상(코어 꽉 참, 느려지기 한 단계 전).
+# 기준 ② 503 오류율 5%·2분(lab-D037). 둘 중 하나만 넘어도 늘림.
 # 개수는 Git의 replicas가 아니라 이 규칙이 정한다(03-deployment.yaml에 replicas 없음 → ArgoCD와 다투지 않음).
 # 노드 한 대(c7g.large)에는 파드 2개까지. Karpenter 전에는 3개째부터 Pending(비용 0, 요청 안 받음).
 apiVersion: keda.sh/v1alpha1
@@ -23,7 +24,23 @@ spec:
           stabilizationWindowSeconds: 420    # 7분 낮게 유지돼야 줄임(작업 최대 300초보다 길게, 사용자 2026-12-08: 10분→7분)
           policies:
             - { type: Pods, value: 1, periodSeconds: 300 }  # 5분에 1개씩
+  # 기준은 OR(KEDA가 기준마다 필요한 파드 수를 구해 큰 값을 씀). 60초 대기(scaleUp)는 모든 기준에 공통.
   triggers:
     - type: cpu
       metricType: Utilization
-      metadata: { value: "100" }
+      metadata: { value: "100", containerName: api }   # 앱 컨테이너만(프록시 CPU는 뺌)
+    # 503 오류율(lab-D037, 사용자 2026-12-10): 앱이 "자리 없음"으로 거절한 비율 5% 이상이 2분 내내 이어지면.
+    #   1분 요청 20건 미만이면 계산 안 함(적은 요청에서 튀지 않게). 값이 없으면 0으로 봄. 데이터: 프록시(Envoy) → Prometheus(07-podmonitor.yaml)
+    #   필요 파드 = 지금 × 오류율 / 5 (올림, 최대 6). ALB 헬스 검사는 앱 포트로 바로 가서 여기 안 셈
+    - type: prometheus
+      metricType: Value
+      metadata:
+        serverAddress: http://kps-prometheus.monitoring.svc.cluster.local:9090
+        threshold: "5"
+        ignoreNullValues: "true"
+        query: |
+          min_over_time((
+            100 * sum(rate(envoy_cluster_upstream_rq{namespace="app-bird-3",envoy_cluster_name="app",envoy_response_code="503"}[1m]))
+                / sum(rate(envoy_cluster_upstream_rq_total{namespace="app-bird-3",envoy_cluster_name="app"}[1m]))
+            and on() sum(increase(envoy_cluster_upstream_rq_total{namespace="app-bird-3",envoy_cluster_name="app"}[1m])) >= 20
+          )[2m:15s])
