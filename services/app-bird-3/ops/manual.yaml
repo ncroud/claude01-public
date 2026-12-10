@@ -1,7 +1,7 @@
 # 손으로 할 것 목록(lab-D036 c, lab-Q44 ⑧). 스크립트가 만들거나 지우지 않는다.
 # kind: 꼭 손(스크립트가 스스로 못 만듦·바깥 일) / 일부러 남김(자동으로 만들 수 있으나 지우기에서 빼고 손으로 둠)
 # check: ops/check/check-manual.sh 안의 함수 이름(없으면 "확인 안 함", 사람이 확인)
-# needed: start = 완전 기본(없으면 아무것도 못 함) → up.sh 시작하자마자 안내하고 멈춤(사용자 2026-12-10)
+# needed: start = 완전 기본·루트가 해야 하는 것(없으면 lab이 못 만듦) → up.sh 시작하자마자 안내하고 멈춤(사용자 2026-12-10)
 #         true  = 클러스터 기동에 꼭 필요 → check에선 경고만, cluster 직전에 멈춤
 #         false = 알림만 하고 진행
 # up.sh: check 단계에서 표로 보여 주고 빠지면 경고만, cluster 단계 직전에 다시 확인해 needed: true가 빠졌으면 멈춘다(비용 나기 전, 사용자 2026-12-10).
@@ -21,6 +21,16 @@
   where: 루트가 Route 53 영역 생성 + 도메인 등록 업체에서 네임서버 연결
   check: hosted_zones
   needed: start
+- name: GitHub OIDC 공급자
+  kind: 일부러 남김
+  where: runbook 0-1 5번(루트)
+  check: oidc_provider
+  needed: start
+- name: 예산 app-bird-3
+  kind: 일부러 남김
+  where: runbook 0-2 4번(루트)
+  check: budget
+  needed: start
 - name: SSM 배포 키 /app-bird-3/argocd/deploy-key
   kind: 꼭 손
   where: runbook 4-5 B
@@ -36,20 +46,10 @@
   where: runbook 0-3 4번
   check: ""
   needed: false
-- name: GitHub OIDC 공급자
-  kind: 일부러 남김
-  where: runbook 0-1 5번(루트)
-  check: oidc_provider
-  needed: false
 - name: CI 역할 app-bird-3-ci
   kind: 일부러 남김
   where: runbook 0-3
   check: ci_role
-  needed: false
-- name: 예산 app-bird-3
-  kind: 일부러 남김
-  where: runbook 0-2 4번
-  check: budget
   needed: false
 - name: 관리자 비밀번호 SSM /app-bird-3/<앱>/admin(aws.admin 앱)
   kind: 꼭 손
