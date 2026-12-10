@@ -14,7 +14,24 @@ parse_opts "$@"
 
 step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 비밀이 있나. 없으면 비용 나기 전에 멈춘다
   cfg check || die "app.yaml aws 블록 오류"
+  origin_verify
   bash "$SVC/ops/check/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
+}
+# 앱별 CloudFront→ALB 비밀 헤더(app.yaml web.originVerifyParam): 없으면 무작위로 만들고, 있으면 그대로 둔다(lab-Q44 ①).
+# 값은 출력하지 않는다. CloudFront(app 단계)와 ALB 규칙(argocd 단계 install.sh)이 같은 SSM 값을 읽어 저절로 맞는다.
+origin_verify() {
+  local a n
+  for a in $(cfg apps); do
+    n=$(cfg get "$a" web.originVerifyParam); [[ -n $n ]] || continue
+    if aws ssm get-parameter --name "$n" --query Parameter.Name --output text >/dev/null 2>&1; then
+      echo "   [$a] 비밀 헤더 $n 있음"; continue
+    fi
+    aws ssm put-parameter --name "$n" --type SecureString --value "$(openssl rand -hex 24)" \
+      --tags Key=Service,Value=$NAME Key=App,Value="$a" Key=ManagedBy,Value=up.sh >/dev/null \
+      || die "[$a] 비밀 헤더 $n 만들기 실패(권한: ssm:PutParameter·AddTagsToResource)"
+    echo "   [$a] 비밀 헤더 $n 없음 → 무작위로 만듦"
+    cluster_exists && echo "   ⚠ [$a] 클러스터가 켜져 있음: app·argocd 단계를 함께 돌려야 CloudFront와 ALB 값이 맞음(한쪽만 돌리면 403)"
+  done
 }
 step_base() {
   local p=()

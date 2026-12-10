@@ -52,7 +52,7 @@ cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
 - 처음 보거나 바뀐 게 많으면 `--pause`(단계마다 Enter/s/q). 단계만 고르기 `--only`·`--from`·`--skip`, 목록 `--list`(`services/app-bird-3/ops/README.md`).
 - 단계: check → base → data → edge → app → **cluster(여기부터 비용, 15~20분)** → kubeconfig → argocd → admin → verify. 전체 약 30분.
 - 끝 확인: `verify`가 `https://<도메인>/api/health` 200, ALB 직접 접속 막힘.
-- 준비물: SSM 배포 키(없으면 check가 멈춤 → 4-5 B로 새로 만듦), 앱별 비밀 헤더(4-6).
+- 준비물: SSM 배포 키(없으면 check가 멈춤 → 4-5 B로 새로 만듦), 앱별 비밀 헤더(없으면 check 단계가 무작위로 만듦, lab-Q44 ①; 손으로는 4-6).
 - **GitHub 배포 키를 지워 두었다면**(SSM 키만 남김, 2026-12-05부터 이 방식): check는 통과하지만 argocd 단계에서 ArgoCD가 저장소를 못 읽어 앱 동기화가 5분 기다리다 멈춘다. 켜기 전에 같은 키를 다시 등록한다(개인 키는 화면에 나오지 않음):
   ```bash
   aws ssm get-parameter --name /app-bird-3/argocd/deploy-key --with-decryption --query Parameter.Value --output text > ~/k && chmod 600 ~/k && ssh-keygen -y -f ~/k; rm -f ~/k
@@ -312,7 +312,7 @@ aws ec2 describe-managed-prefix-lists --region ap-northeast-2 --filters Name=pre
 - 결과 ID가 `values.yaml`의 `prefixListsIDs`(`pl-22a6434b`)와 같은지 알려 준다. 다르면 Claude가 고친다.
 - 보안 그룹 규칙 한도: 이 목록은 규칙 약 55개 몫을 쓴다(기본 한도 60, 포트 443 하나라 충분).
 
-**B. 비밀 헤더 값 만들기 (사용자 `lab`, 한 번)**
+**B. 비밀 헤더 값 만들기 (사용자 `lab`, 한 번)** — 2026-12-10부터 `up.sh` check 단계가 없을 때 자동으로 만듦(아래는 손으로 할 때)
 1. CloudShell: `openssl rand -hex 24` → 48자 값(화면에만, 어디에도 붙여 넣지 않음)
 2. Systems Manager → Parameter Store → 파라미터 생성: 이름 `/app-bird-3/origin-verify`, 표준, **SecureString**, 값 = 위 값, 태그 `Service=app-bird-3`.
 

@@ -34,6 +34,7 @@ ArgoCD 없이 앱만 올려 보기(문제 분리용): `bash manual/tmp/tmp-apply
 - 비밀 값: 앱별 CloudFront 비밀 헤더(아래), `/app-bird-3/<앱>/admin`(`admin-set.py --save-ssm`), 배포 키(runbook 4-5 B).
 
 ### 새 앱 비밀 헤더 만들기 (화면 있는 앱, 한 번)
+**자동(2026-12-10, lab-Q44 ①)**: `up.sh` check 단계가 없으면 같은 방식으로 만들고 있으면 둔다. 아래는 손으로 할 때.
 앱마다 값이 달라야 한다(앱끼리 원본 분리). 위치는 `python3 services/app-bird-3/ops/config.py secrets`로 확인(기본 `/app-bird-3/<앱>/origin-verify`, lab만 `/app-bird-3/origin-verify`).
 ```bash
 aws ssm put-parameter --name /app-bird-3/<앱>/origin-verify --type SecureString --value "$(openssl rand -hex 24)"
