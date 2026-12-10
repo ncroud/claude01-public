@@ -13,7 +13,21 @@
 | 4 | 자동화 전 손 설치 기록(콘솔 절차), 4-5 배포 키, 4-6 비밀 헤더 | 손 | 손으로 할 때·비밀 값 |
 | 5~6 | 확인 필요, 실제 값 기록 | — | 참고 |
 
-## 0. 이름·태그 규칙
+## 0. 처음 준비 순서 (손, 한 번 — lab-D036 i)
+앞 단계가 끝나야 다음 단계가 됩니다. `up.sh`가 맨 처음 이 순서로 확인하고(`ops/check/check-manual.sh start`), 빠진 것이 있는 **첫 단계에서 멈춥니다**(뒤 단계는 확인 안 함).
+
+| 단계 | 누가 / 어디서 | 할 일 | 스크립트 확인 |
+|---|---|---|---|
+| 1. AWS 밖 준비 | 사람 / 등록 업체·GitHub | 도메인 구입, 루트 MFA, GitHub 저장소 관리 권한 | 도메인: 공개 DNS. MFA·권한: ⚪ 직접 확인 |
+| 2. 루트 | 루트 / 콘솔 | `lab` 사용자·정책(0-1), OIDC 공급자, Route 53 영역, 예산(0-2) | ✅ |
+| 3. AWS 밖 연결 | 사람 / 등록 업체 | Route 53 영역 네임서버 4개 입력, 전파 대기 | 공개 DNS 네임서버 = 영역 네임서버 |
+| 4. `lab` 손 작업 | `lab` / CloudShell | 배포 키 SSM(4-5 B), CI 역할(0-3), 관리자 비밀번호 SSM | 배포 키는 클러스터 직전에 멈춤, 나머지 알림 |
+| 5. GitHub 등록 | 사람 / GitHub | 배포 키 공개 키, 시크릿 `LAB_CI_ROLE_ARN` | 배포 키 접속 확인, 시크릿 ⚪ |
+| 이후 | `up.sh` → (백지면) Actions `app-bird-3-image` + `git pull` → `up.sh --from cluster` → Actions `app-bird-3-frontend` | 자동 | |
+
+평소(백지가 아닐 때)는 1~5단계가 이미 되어 있어 `up.sh` 하나로 끝납니다.
+
+## 0-0. 이름·태그 규칙
 - 스택(서울): `app-bird-3-base`(VPC·역할·실행 템플릿), `app-bird-3-app-<앱>-data`(테이블·ECR, 보존), `app-bird-3-app-<앱>`(파드 역할·원본 인증서·S3·CloudFront·레코드), `app-bird-3-cluster`(EKS, 켤 때마다). us-east-1: `app-bird-3-app-<앱>-edge`(CloudFront 인증서). 템플릿 `services/app-bird-3/aws/cfn/`.
 - 태그: `Service=app-bird-3`, `Env=lab`, 앱 자원은 `App=<앱>`(비용 할당 태그 활성화 2026-12-05).
 - 데이터 자원(S3, DynamoDB, ECR)은 `DeletionPolicy: Retain`.
