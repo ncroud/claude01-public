@@ -26,6 +26,7 @@ CloudShell에 PyYAML이 없으면 한 번: `pip3 install --user pyyaml` (`config
 | `steps.sh` | 공통: 단계 선택 옵션, 스택 배포 함수 |
 | `config.py` | settings.yaml + app.yaml을 합쳐 읽고 검사(값의 유일한 통로) |
 | `admin-seed.py` | 관리자 항목이 없으면 SSM `/app-bird-3/<앱>/admin`에서 넣기(값 출력 안 함) |
+| `bootstrap-root.sh` · `bootstrap-lab.sh` | 처음 준비 2단계(루트)·4단계(lab) 자동화, 멱등, `--dry-run`(lab-D036 m) |
 | `orphan.py` | 스택 없이 남은 남김 자원 찾기·가져오기(up.sh `--orphan stop\|import`, lab-Q44 ③) |
 | `check/inventory.py` | 자원 전체 조회(소속: 스택·손·⚠ 스택 밖), `--save`·`--diff`(lab-Q44 ⑫) |
 

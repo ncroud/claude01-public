@@ -27,6 +27,8 @@
 
 평소(백지가 아닐 때)는 1~5단계가 이미 되어 있어 `up.sh` 하나로 끝납니다.
 
+**자동화(2026-12-10~, 미실측)**: 2단계 = 루트로 `bash services/app-bird-3/ops/bootstrap-root.sh`(정책·그룹·사용자·OIDC·Route 53 영역(ID가 없을 때)·비용 태그·예산, 알림 이메일은 물어봄), 4단계 = `lab`으로 `bash services/app-bird-3/ops/bootstrap-lab.sh`(배포 키 SSM·공개 키 안내, CI 역할·인라인 정책 2개). 둘 다 있으면 건너뛰고 `--dry-run`으로 미리 보기. 남는 손: 루트 MFA, `lab` 콘솔 비밀번호·MFA, 네임서버(3단계), GitHub 등록(5단계), 관리자 비밀번호. 루트 CloudShell에 저장소가 없으면 공개 저장소(claude01-public)를 받아 실행.
+
 ## 0-0. 이름·태그 규칙
 - 스택(서울): `app-bird-3-base`(VPC·역할·실행 템플릿), `app-bird-3-app-<앱>-data`(테이블·ECR, 보존), `app-bird-3-app-<앱>`(파드 역할·원본 인증서·S3·CloudFront·레코드), `app-bird-3-cluster`(EKS, 켤 때마다). us-east-1: `app-bird-3-app-<앱>-edge`(CloudFront 인증서). 템플릿 `services/app-bird-3/aws/cfn/`.
 - 태그: `Service=app-bird-3`, `Env=lab`, 앱 자원은 `App=<앱>`(비용 할당 태그 활성화 2026-12-05).

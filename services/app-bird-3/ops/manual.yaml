@@ -28,25 +28,25 @@
   stage: 2
 - name: IAM 사용자 lab·그룹·정책
   kind: 꼭 손
-  where: runbook 0-1(루트)
+  where: bootstrap-root.sh(루트) 또는 runbook 0-1
   check: lab_user
   needed: start
   stage: 2
 - name: Route 53 호스팅 영역(앱별 web.hostedZoneId)
   kind: 꼭 손
-  where: runbook 0장 2단계(루트가 Route 53 영역 생성, 네임서버 연결은 3단계)
+  where: bootstrap-root.sh(루트, 영역 ID가 없을 때 만들고 안내) 또는 runbook 0장, 네임서버 연결은 3단계
   check: hosted_zones
   needed: start
   stage: 2
 - name: GitHub OIDC 공급자
   kind: 일부러 남김
-  where: runbook 0-1 5번(루트)
+  where: bootstrap-root.sh(루트) 또는 runbook 0-1 5번
   check: oidc_provider
   needed: start
   stage: 2
 - name: 예산 app-bird-3
   kind: 일부러 남김
-  where: runbook 0-2 4번(루트)
+  where: bootstrap-root.sh(루트) 또는 runbook 0-2 4번
   check: budget
   needed: start
   stage: 2
@@ -58,13 +58,13 @@
   stage: 3
 - name: SSM 배포 키 /app-bird-3/argocd/deploy-key
   kind: 꼭 손
-  where: runbook 4-5 B
+  where: bootstrap-lab.sh(lab) 또는 runbook 4-5 B
   check: deploy_key_ssm
   needed: true
   stage: 4
 - name: CI 역할 app-bird-3-ci
   kind: 일부러 남김
-  where: runbook 0-3
+  where: bootstrap-lab.sh(lab) 또는 runbook 0-3
   check: ci_role
   needed: false
   stage: 4
