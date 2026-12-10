@@ -66,6 +66,47 @@ cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
   관리 노드가 바뀌면 연결이 끊긴다 → 파드가 다시 Running이면 연결 명령을 다시.
 - 오류: `troubleshooting.md`(예: 15번 LBC 웹훅 인증서는 `install.sh`가 자동으로 맞춤).
 
+## 1-1. 다음 켜기 한 번에 할 일 (12-10 정리, 시험이 끝나면 지움)
+CloudShell에서 위에서부터 순서대로. 각 단계 출력을 붙여 주면 판단·기록. UTC 시각은 단계 제목에 찍힘.
+
+**① 켜기 + 전체 시간**
+```bash
+cd ~/claude01 && git pull -q && S=$(date -u +%s); bash services/app-bird-3/ops/up.sh 2>&1 | tee ~/tmp-up-$(date -u +%Y%m%d).log; echo "전체 $(( $(date -u +%s)-S ))초"
+```
+
+**② 기본 확인** (파드 `2/2`, health 200, HPA 기준 2개 `cpu …, …/5`, ArgoCD `Synced/Healthy`)
+```bash
+aws eks update-kubeconfig --name app-bird-3 --region ap-northeast-2 >/dev/null; kubectl -n app-bird-3 get pods; kubectl -n app-bird-3 get hpa; kubectl -n argocd get application lab -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,REV:.status.sync.revision; curl -s -o /dev/null -w 'health %{http_code}\n' https://lab.nc2030.com/api/health
+```
+- REV가 main 최신이 아니면: `kubectl -n argocd annotate application lab argocd.argoproj.io/refresh=hard --overwrite`
+
+**③ Prometheus 포트 열기** (창을 닫기 전까지 유지)
+```bash
+(kubectl -n monitoring port-forward svc/kps-prometheus 9090 >/dev/null 2>&1 &); sleep 3; curl -s 'localhost:9090/api/v1/query?query=sum(envoy_cluster_upstream_rq_total)'; echo
+```
+
+**④ lab-D037 503 기준이 늘리기를 일으키는지** (lab-Q24) — 동시 12로 칸(파드당 동시 3·대기 1)을 넘겨 503을 냄
+```bash
+date -u +"시작 %FT%TZ"; bash ~/tmp-cpu-load2.sh 12 300; date -u +"끝 %FT%TZ"
+```
+다른 창에서 30초마다 503 비율·HPA:
+```bash
+for i in $(seq 1 14); do date -u +%T; curl -s 'localhost:9090/api/v1/query' --data-urlencode 'query=100*sum(rate(envoy_cluster_upstream_rq{envoy_cluster_name="app",envoy_response_code="503"}[1m]))/sum(rate(envoy_cluster_upstream_rq_total{envoy_cluster_name="app"}[1m]))' | grep -o '"value":\[[^]]*\]'; kubectl -n app-bird-3 get hpa --no-headers; sleep 30; done
+```
+- 볼 것: 503 비율 5% 넘고 2분 뒤 REPLICAS가 느는지, CPU 기준보다 먼저인지.
+
+**⑤ 502 재현: 429 홍수** (lab-Q38) — IP 한도(분당 600)에 세는 경로로 쉬지 않고
+```bash
+sed -i 's#^N=.*#N=${1:-6}; T=${2:-180}; Z=${3:-0.5}; URL=${URL:-https://lab.nc2030.com/api/health}#' ~/tmp-fast-load.sh
+date -u +"시작 %FT%TZ"; URL=https://lab.nc2030.com/api/prime/count bash ~/tmp-fast-load.sh 6 180 0; date -u +"끝 %FT%TZ"; grep -c '^==' ~/tmp-fast-5xx.log
+```
+- 502가 나면 CloudFront 로그(`<FRONTEND_BUCKET>-cflogs`, `cloudfront/`, 약 5~10분 뒤 도착)에서 `x-edge-detailed-result-type` 확인.
+
+**⑥ 끄기 + 전체 시간**
+```bash
+cd ~/claude01 && S=$(date -u +%s); bash services/app-bird-3/ops/down.sh 2>&1 | tee ~/tmp-down-$(date -u +%Y%m%d).log; echo "전체 $(( $(date -u +%s)-S ))초"
+```
+
 ## 2. 끄기 (자동 + 손 하나)
 ```bash
 cd ~/claude01 && bash services/app-bird-3/ops/down.sh
