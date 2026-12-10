@@ -50,11 +50,48 @@ ensure_tools() {
   else echo "   ⚠ helm 자동 설치 실패(네트워크·체크섬) → cluster 직전에 다시 확인"; fi
   rm -rf "$d"; return 0
 }
+# AWS 쪽 사전 확인(사용자 2026-12-10): 클러스터를 만들다 실패하는 흔한 원인 세 가지를 비용 나기 전에 본다.
+# ❌면 1을 돌려준다. 볼 권한·명령이 없으면 ⚠ 확인 불가로 지나감(멈추지 않음)
+aws_preflight() {
+  local bad=0 v st q need cap t n pv
+  echo "== AWS 사전 확인(버전·스팟 역할·vCPU 한도) =="
+  # 1) Kubernetes 버전: 설정 → 기존 cluster 스택 값 → AWS 기본. 지원 끝난 버전이면 클러스터 생성 실패
+  v=${K8S_VERSION:-$(cfg p cluster.kubernetesVersion)}
+  [[ -z $v || $v == None ]] && stack_exists $NAME-cluster && v=$(aws cloudformation describe-stacks --stack-name $NAME-cluster --query "Stacks[0].Parameters[?ParameterKey=='KubernetesVersion'].ParameterValue" --output text 2>/dev/null)
+  if [[ -z $v || $v == None ]]; then echo "  ✅ Kubernetes 버전: 지정 없음 → AWS 기본 버전 사용"
+  elif st=$(aws eks describe-cluster-versions --cluster-versions "$v" --query 'clusterVersions[0].versionStatus' --output text 2>/dev/null); then
+    case $st in STANDARD_SUPPORT|EXTENDED_SUPPORT) echo "  ✅ Kubernetes $v ($st)";;
+      None|"") echo "  ❌ Kubernetes $v: EKS에서 만들 수 없는 버전 → settings.yaml cluster.kubernetesVersion 또는 K8S_VERSION"; bad=1;;
+      *) echo "  ❌ Kubernetes $v: 상태 $st → 지원 버전으로"; bad=1;; esac
+  else echo "  ⚠ Kubernetes 버전: 확인 불가(aws eks describe-cluster-versions, CLI가 오래됨?)"; fi
+  # 2) 스팟 서비스 연결 역할: 계정에서 처음 스팟을 띄울 때 필요. 없으면 만든다(비용 0, AWS가 관리하는 역할)
+  cap=$(cfg p cluster.capacity)
+  if [[ $cap == SPOT ]]; then
+    if aws iam get-role --role-name AWSServiceRoleForEC2Spot >/dev/null 2>&1; then echo "  ✅ 스팟 서비스 연결 역할 있음"
+    elif aws iam create-service-linked-role --aws-service-name spot.amazonaws.com >/dev/null 2>&1; then echo "  ✅ 스팟 서비스 연결 역할 없음 → 만듦"
+    else echo "  ❌ 스팟 서비스 연결 역할 없음, 만들기 실패(권한 iam:CreateServiceLinkedRole)"; bad=1; fi
+  else echo "  ✅ 스팟 안 씀(capacity $cap): 스팟 역할 필요 없음"; fi
+  # 3) vCPU 한도: 앱 노드 최대 + 관리 노드 + Karpenter 상한. 지금 계정에서 이미 쓰는 양은 빼지 않는다(꺼 둔 상태 기준)
+  vc() { aws ec2 describe-instance-types --instance-types "$1" --query 'InstanceTypes[0].VCpuInfo.DefaultVCpus' --output text 2>/dev/null; }
+  t=$(cfg p cluster.nodeTypes | tr -d "[]' " | cut -d, -f1); n=$(vc "$t")
+  pv=$(cfg p cluster.platformNodes.types | tr -d "[]' " | cut -d, -f1); pv=$(vc "$pv")
+  if [[ $n =~ ^[0-9]+$ && $pv =~ ^[0-9]+$ ]]; then
+    need=$(( $(cfg p cluster.nodeMax) * n + $(cfg p cluster.platformNodes.desired) * pv + $(cfg p cluster.karpenter.cpuLimit) ))
+    [[ $cap == SPOT ]] && q=L-34B43A08 || q=L-1216C47A
+    q=$(aws service-quotas get-service-quota --service-code ec2 --quota-code $q --query Quota.Value --output text 2>/dev/null)
+    if [[ $q =~ ^[0-9.]+$ ]]; then
+      if (( ${q%.*} >= need )); then echo "  ✅ vCPU 한도 ${q%.*} ≥ 필요 최대 ${need} ($cap)"
+      else echo "  ❌ vCPU 한도 ${q%.*} < 필요 최대 ${need} ($cap) → Service Quotas에서 한도 늘리기 요청(EC2, $([[ $cap == SPOT ]] && echo 'All Standard Spot Instance Requests' || echo 'Running On-Demand Standard instances'))"; bad=1; fi
+    else echo "  ⚠ vCPU 한도: 확인 불가(service-quotas 권한·응답 없음)"; fi
+  else echo "  ⚠ vCPU 한도: 노드 종류의 vCPU를 못 읽음($t)"; fi
+  return $bad
+}
 gate() {   # $1 warn|stop
   local ok=1 c
   for c in kubectl helm; do command -v $c >/dev/null || { echo "  ❌ 도구 $c 없음(CloudShell, argocd 단계에 필요)"; ok=0; }; done
   bash "$SVC/ops/check/check-keep.sh" pre || ok=0
   bash "$SVC/ops/check/check-manual.sh" || ok=0
+  aws_preflight || ok=0
   ((ok)) && return 0
   [[ $1 == warn ]] && { echo "   ⚠ 위 ❌는 지금은 경고만: cluster 단계 직전에 다시 확인하고 그때도 있으면 멈춤(troubleshooting.md, 배포 키 runbook 4-5 B, 이미지는 Actions app-bird-3-image → 끝나면 git pull)"; return 0; }
   local a; for a in $(cfg apps); do image_hint "$a"; done
@@ -153,7 +190,7 @@ step_app() {
 }
 step_ready() {   # 비용 나기 직전 최종 확인만(아무것도 만들지 않음). up.sh --to ready = 비용 0으로 준비가 다 됐는지 확인(사용자 2026-12-10)
   gate stop; READY_OK=1
-  echo "   ✅ 클러스터 준비 완료: 남아야 할 것·손으로 할 것·앱 이미지·도구 모두 됨(여기까지 비용 0). 켜기: bash services/app-bird-3/ops/up.sh --from cluster"
+  echo "   ✅ 클러스터 준비 완료: 남아야 할 것·손으로 할 것·앱 이미지·도구·AWS 사전 확인 모두 됨(여기까지 비용 0). 켜기: bash services/app-bird-3/ops/up.sh --from cluster"
 }
 step_cluster() {
   if [[ -z ${READY_OK:-} ]]; then echo "   ▶ 클러스터 만들기 전 점검(빠진 것이 있으면 멈춤)"; gate stop; else echo "   (바로 앞 ready 단계에서 확인함)"; fi

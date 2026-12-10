@@ -125,7 +125,7 @@ cd ~/claude01 && S=$(date -u +%s); bash services/app-bird-3/ops/down.sh 2>&1 | t
 ## 2. 끄기 (자동 + 손 하나)
 - 깊게 지우기(2026-12-10~, 미실측): `down.sh --level app --purge all`(CloudFront·인증서·화면 버킷·파드 역할까지) / `--level data --purge all`(+ DynamoDB 백업 후 삭제·ECR). DynamoDB는 백업 버킷에 지운 시각 이름으로 저장하고 테이블 이름을 입력해야 지움. 다시 켜기 `up.sh`: 빈 테이블은 최신 백업으로 되살림(`RESTORE=<시각>|none`), 이미지·화면 파일은 Actions `app-bird-3-image`·`app-bird-3-frontend` 실행(없으면 up.sh가 지운 기록과 함께 알려 줌). 백업 목록: `python3 services/app-bird-3/ops/backup.py list app-bird-3-data`.
 - 전부 지우기(2026-12-10~, 미실측): `down.sh --level all --purge all` = data 수준 + base(VPC·역할 7개·Loki 버킷과 로그·실행 템플릿) + 비밀 헤더 SSM. `app-bird-3` 입력(또는 `CONFIRM_ALL=app-bird-3`). 남는 것: 백업 버킷, 배포 키 SSM, 손 항목(0장). 다시 켜기는 `up.sh`가 base부터 새로 만듦(lab-D036 j·k).
-- 준비만 확인(2026-12-10~): `up.sh --to ready` = 클러스터 직전까지 만들고 최종 확인(남아야 할 것·손 항목·앱 이미지·도구). 빠지면 멈추고 할 일 안내, 다 되면 "✅ 클러스터 준비 완료". 비용 0. 이어서 `up.sh --from cluster`.
+- 준비만 확인(2026-12-10~): `up.sh --to ready` = 클러스터 직전까지 만들고 최종 확인(남아야 할 것·손 항목·앱 이미지·도구·AWS 사전 확인: Kubernetes 버전 지원, 스팟 서비스 연결 역할(없으면 만듦), vCPU 한도 ≥ 앱 노드 최대+관리 노드+Karpenter 상한). 빠지면 멈추고 할 일 안내, 다 되면 "✅ 클러스터 준비 완료". 비용 0. 이어서 `up.sh --from cluster`.
 ```bash
 cd ~/claude01 && bash services/app-bird-3/ops/down.sh
 ```
