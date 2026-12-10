@@ -52,7 +52,8 @@ cd ~/claude01 && git pull -q && bash services/app-bird-3/ops/up.sh
 - 처음 보거나 바뀐 게 많으면 `--pause`(단계마다 Enter/s/q). 단계만 고르기 `--only`·`--from`·`--skip`, 목록 `--list`(`services/app-bird-3/ops/README.md`).
 - 단계: check → base → data → edge → app → **cluster(여기부터 비용, 15~20분)** → kubeconfig → argocd → admin → verify. 전체 약 30분.
 - 끝 확인: `verify`가 `https://<도메인>/api/health` 200, ALB 직접 접속 막힘.
-- 준비물: SSM 배포 키(없으면 check가 멈춤 → 4-5 B로 새로 만듦), 앱별 비밀 헤더(없으면 check 단계가 무작위로 만듦, lab-Q44 ①; 손으로는 4-6).
+- 점검(2026-12-10~): check 단계는 남아야 할 것(check-keep pre, 앱 이미지 포함)과 손으로 할 것(`ops/manual.yaml`)을 표로 보여 주고 빠지면 **경고만**, cluster 단계 직전에 다시 확인해 빠졌으면 **멈춤**(비용 0) → 채우고 `up.sh --from cluster`. 손으로 할 것만 보기: `bash services/app-bird-3/ops/check/check-manual.sh`.
+- 준비물: SSM 배포 키(없으면 cluster 직전에 멈춤 → 4-5 B로 새로 만듦), 앱별 비밀 헤더(없으면 check 단계가 무작위로 만듦, lab-Q44 ①; 손으로는 4-6).
 - **GitHub 배포 키를 지워 두었다면**(SSM 키만 남김, 2026-12-05부터 이 방식): check는 통과하지만 argocd 단계에서 ArgoCD가 저장소를 못 읽어 앱 동기화가 5분 기다리다 멈춘다. 켜기 전에 같은 키를 다시 등록한다(개인 키는 화면에 나오지 않음):
   ```bash
   aws ssm get-parameter --name /app-bird-3/argocd/deploy-key --with-decryption --query Parameter.Value --output text > ~/k && chmod 600 ~/k && ssh-keygen -y -f ~/k; rm -f ~/k

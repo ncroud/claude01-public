@@ -12,10 +12,21 @@
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
 
-step_check() {   # app.yaml 형식 + 남아야 할 것(A·B)과 손으로 둔 비밀이 있나. 없으면 비용 나기 전에 멈춘다
+# 남아야 할 것(check-keep pre: A·B, 앱 이미지 포함) + 손으로 할 것(ops/manual.yaml).
+# check 단계에서는 빠진 것을 경고만 하고 지나가고(그사이 base~app이 만들거나 이미지 빌드를 돌릴 수 있게),
+# cluster 단계 직전에 다시 확인해 빠진 것이 있으면 멈춘다(비용 나기 전, 사용자 2026-12-10, lab-Q44 ②⑧).
+gate() {   # $1 warn|stop
+  local ok=1
+  bash "$SVC/ops/check/check-keep.sh" pre || ok=0
+  bash "$SVC/ops/check/check-manual.sh" || ok=0
+  ((ok)) && return 0
+  [[ $1 == warn ]] && { echo "   ⚠ 위 ❌는 지금은 경고만: cluster 단계 직전에 다시 확인하고 그때도 있으면 멈춤(troubleshooting.md, 배포 키 runbook 4-5 B, 이미지는 Actions app-bird-3-image)"; return 0; }
+  die "cluster 단계 직전 점검 실패(위 ❌) → 클러스터를 만들지 않음(비용 0). 채운 뒤: bash services/app-bird-3/ops/up.sh --from cluster"
+}
+step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생성 + 남아야 할 것·손으로 할 것(경고만)
   cfg check || die "app.yaml aws 블록 오류"
   origin_verify
-  bash "$SVC/ops/check/check-keep.sh" pre || die "check-keep pre 실패(troubleshooting.md, 배포 키는 runbook 4-5 B)"
+  gate warn
 }
 # 앱별 CloudFront→ALB 비밀 헤더(app.yaml web.originVerifyParam): 없으면 무작위로 만들고, 있으면 그대로 둔다(lab-Q44 ①).
 # 값은 출력하지 않는다. CloudFront(app 단계)와 ALB 규칙(argocd 단계 install.sh)이 같은 SSM 값을 읽어 저절로 맞는다.
@@ -70,6 +81,7 @@ step_app() {
   unset ov P
 }
 step_cluster() {
+  echo "   ▶ 클러스터 만들기 전 점검(빠진 것이 있으면 멈춤)"; gate stop
   local v=${K8S_VERSION:-$(cfg p cluster.kubernetesVersion)} role
   [[ -z $v ]] && stack_exists $NAME-cluster && v=$(aws cloudformation describe-stacks --stack-name $NAME-cluster --query "Stacks[0].Parameters[?ParameterKey=='KubernetesVersion'].ParameterValue" --output text)
   [[ -z $v ]] && v=$(aws eks describe-cluster-versions --default-only --query 'clusterVersions[0].clusterVersion' --output text)
@@ -109,12 +121,12 @@ step_verify() {   # 화면 있는 앱마다 https://<도메인>/api/health 200, 
 
 echo "app-bird-3 켜기"
 run_steps \
-  "check|켜기 전 점검(check-keep pre)" \
+  "check|켜기 전 점검(check-keep pre + 손으로 할 것, 빠지면 경고만)" \
   "base|base 스택: VPC·역할·실행 템플릿(유지)" \
   "data|앱별 data 스택: 테이블·ECR(보존)" \
   "edge|앱별 edge 스택: CloudFront 인증서(us-east-1, 화면 있는 앱)" \
   "app|앱별 app 스택: 파드 역할·원본 인증서·S3·CloudFront·레코드" \
-  "cluster|cluster 스택: EKS·노드·Pod Identity (여기부터 비용)" \
+  "cluster|직전 점검(빠지면 멈춤) → cluster 스택: EKS·노드·Pod Identity (여기부터 비용)" \
   "kubeconfig|kubectl 연결·노드 Ready" \
   "argocd|install.sh: ArgoCD → LBC·external-dns·앱(깃에서)" \
   "admin|관리자 자동 등록(aws.admin 앱, 테이블에 없을 때만, lab-D030)" \

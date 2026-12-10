@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 손으로 할 것(ops/manual.yaml)이 되어 있나 확인(조회만, 비용 0, 값은 출력하지 않음). 하나라도 ❌면 종료 코드 1.
+#   bash check-manual.sh
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+cfg() { python3 "$here/../config.py" "$@"; }
+_env=$(cfg env) && APPS=$(cfg apps) || { echo "값 파일 오류(python3 ops/config.py check)" >&2; exit 2; }
+eval "$_env"; unset _env; R=$AWS_REGION
+
+lab_user()      { aws iam get-user --user-name "$(cfg p cluster.operator)" >/dev/null 2>&1; }
+hosted_zones()  { local a z; for a in $APPS; do z=$(cfg get "$a" web.hostedZoneId); [[ -z $z ]] && continue; aws route53 get-hosted-zone --id "$z" >/dev/null 2>&1 || return 1; done; }
+deploy_key_ssm(){ aws ssm get-parameter --region $R --name "$(cfg p secrets.deployKey)" --query Parameter.Name --output text >/dev/null 2>&1; }
+# 저장소를 실제로 읽어 본다(키 값은 임시 파일에만, 끝나면 지움). 연결 자체가 안 되면 2(확인 불가, 멈추지 않음)
+deploy_key_github() {
+  local k r; k=$(mktemp); chmod 600 "$k"
+  aws ssm get-parameter --region $R --name "$(cfg p secrets.deployKey)" --with-decryption --query Parameter.Value --output text >"$k" 2>/dev/null || { rm -f "$k"; return 1; }
+  r=$(GIT_SSH_COMMAND="ssh -i $k -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes" \
+      timeout 20 git ls-remote git@github.com:ncroud/claude01.git HEAD 2>&1); local s=$?
+  rm -f "$k"
+  ((s == 0)) && return 0
+  [[ $r == *"Permission denied"* || $r == *"not found"* ]] && return 1
+  return 2
+}
+oidc_provider() { aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text 2>/dev/null | grep -q token.actions.githubusercontent.com; }
+ci_role()       { aws iam get-role --role-name "$NAME-ci" >/dev/null 2>&1; }
+budget()        { aws budgets describe-budget --account-id "$(aws sts get-caller-identity --query Account --output text)" --budget-name "$NAME" >/dev/null 2>&1; }
+ecr_lifecycle() { local a; for a in $APPS; do aws ecr get-lifecycle-policy --region $R --repository-name "$NAME/$a" >/dev/null 2>&1 || return 1; done; }
+
+fails=0
+echo "== 손으로 할 것(ops/manual.yaml) =="
+while IFS=$'\t' read -r name kind where fn; do
+  if [[ -z $fn ]]; then printf '  ⚪ %-6s %s: 확인 안 함(사람이 확인, %s)\n' "$kind" "$name" "$where"; continue; fi
+  "$fn"; s=$?
+  case $s in
+    0) printf '  ✅ %-6s %s\n' "$kind" "$name";;
+    2) printf '  ⚠ %-6s %s: 확인 불가(연결 안 됨, %s)\n' "$kind" "$name" "$where";;
+    *) printf '  ❌ %-6s %s → %s\n' "$kind" "$name" "$where"; fails=$((fails+1));;
+  esac
+done < <(python3 -c 'import sys,yaml
+for i in yaml.safe_load(open(sys.argv[1])): print("\t".join([i["name"], i["kind"], i["where"], i.get("check") or ""]))' "$here/../manual.yaml")
+((fails == 0)) && echo "결과: 손으로 할 것 모두 됨" || { echo "결과: 손으로 할 것 ${fails}개 안 됨"; exit 1; }
