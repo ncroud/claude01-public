@@ -62,6 +62,7 @@ gate() {   # $1 warn|stop
 }
 step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생성 + 남아야 할 것·손으로 할 것(경고만)
   cfg check || die "app.yaml aws 블록 오류"
+  bash "$SVC/ops/check/check-manual.sh" start || die "완전 기본이 안 됨 → 아무것도 만들지 않고 멈춤(손으로 먼저: runbook 0장, 루트 계정만 있을 때도 여기서 안내)"
   origin_verify
   ensure_tools
   gate warn

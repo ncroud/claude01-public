@@ -1,19 +1,26 @@
 # 손으로 할 것 목록(lab-D036 c, lab-Q44 ⑧). 스크립트가 만들거나 지우지 않는다.
 # kind: 꼭 손(스크립트가 스스로 못 만듦·바깥 일) / 일부러 남김(자동으로 만들 수 있으나 지우기에서 빼고 손으로 둠)
 # check: ops/check/check-manual.sh 안의 함수 이름(없으면 "확인 안 함", 사람이 확인)
-# needed: 클러스터가 뜨는 데 꼭 필요하면 true(빠지면 cluster 직전에 멈춤), 아니면 false(알림만 하고 진행, 사용자 2026-12-10)
+# needed: start = 완전 기본(없으면 아무것도 못 함) → up.sh 시작하자마자 안내하고 멈춤(사용자 2026-12-10)
+#         true  = 클러스터 기동에 꼭 필요 → check에선 경고만, cluster 직전에 멈춤
+#         false = 알림만 하고 진행
 # up.sh: check 단계에서 표로 보여 주고 빠지면 경고만, cluster 단계 직전에 다시 확인해 needed: true가 빠졌으면 멈춘다(비용 나기 전, 사용자 2026-12-10).
 # 꼭 필요하지 않은 것(CI·예산·수명 주기)은 이미지 빌드·비용 알림·정리용이라 클러스터 기동과 상관없다.
+- name: 실행자가 사용자 lab(루트·다른 사용자 아님)
+  kind: 꼭 손
+  where: runbook 0-1(루트가 lab을 만든 뒤 lab으로 CloudShell 로그인)
+  check: caller_lab
+  needed: start
 - name: IAM 사용자 lab·그룹·정책
   kind: 꼭 손
   where: runbook 0-1(루트)
   check: lab_user
-  needed: true
+  needed: start
 - name: Route 53 호스팅 영역(앱별 web.hostedZoneId)
   kind: 꼭 손
-  where: 도메인 등록 업체·Route 53
+  where: 루트가 Route 53 영역 생성 + 도메인 등록 업체에서 네임서버 연결
   check: hosted_zones
-  needed: true
+  needed: start
 - name: SSM 배포 키 /app-bird-3/argocd/deploy-key
   kind: 꼭 손
   where: runbook 4-5 B
