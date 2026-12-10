@@ -75,6 +75,7 @@ if [[ $mode == post ]]; then
   none "실행 중 EC2(Service=$NAME)" aws ec2 describe-instances --region $R --filters Name=tag:Service,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
   none "실행 중 EC2(eks:cluster-name=$NAME)" aws ec2 describe-instances --region $R --filters Name=tag:eks:cluster-name,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
   none "Karpenter EC2" aws ec2 describe-instances --region $R --filters Name=tag:karpenter.sh/discovery,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+  none "Karpenter 인스턴스 프로파일(IAM)" aws iam list-instance-profiles --path-prefix /karpenter/ --query "InstanceProfiles[?contains(Path,'/$NAME/')].InstanceProfileName" --output text
   q "ALB" aws elbv2 describe-load-balancers --region $R --query 'LoadBalancers[].LoadBalancerArn' --output text && {
     left=""; for a in $out; do
       t=$(aws elbv2 describe-tags --region $R --resource-arns "$a" --query "TagDescriptions[].Tags[?Key=='Service'||Key=='elbv2.k8s.aws/cluster'].Value" --output text 2>/dev/null)

@@ -25,9 +25,16 @@ step_karpenter() {   # Karpenter가 띄운 앱 노드를 스택보다 먼저 지
   for i in $(seq 1 30); do
     n=$(aws ec2 describe-instances --filters Name=tag:karpenter.sh/discovery,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,shutting-down \
       --query 'length(Reservations[].Instances[])' --output text)
-    echo "   Karpenter EC2 ${n}개"; [[ $n == 0 ]] && return; sleep 10
+    echo "   Karpenter EC2 ${n}개"; [[ $n == 0 ]] && break; sleep 10
   done
-  die "Karpenter EC2가 5분 넘게 남음 → 스택을 지우지 않고 멈춤(kubectl -n karpenter logs deploy/karpenter)"
+  ((n == 0)) || die "Karpenter EC2가 5분 넘게 남음 → 스택을 지우지 않고 멈춤(kubectl -n karpenter logs deploy/karpenter)"
+  # 노드 설정(EC2NodeClass)을 컨트롤러가 살아 있을 때 지워야 Karpenter가 만든 인스턴스 프로파일(IAM, 스택 밖)도 지운다(lab-Q44 ⑥, 실험 26).
+  # ArgoCD가 다시 만들지 않게 동기화를 먼저 멈춘다(logs 단계도 멈춤, 어차피 다음 단계에서 클러스터째 지운다)
+  kubectl -n argocd scale statefulset argocd-application-controller --replicas=0 >/dev/null 2>&1 || true
+  kubectl delete nodepools.karpenter.sh --all --timeout=120s >/dev/null || die "nodepool 삭제 실패(kubectl -n karpenter logs deploy/karpenter)"
+  kubectl delete ec2nodeclasses.karpenter.k8s.aws --all --timeout=180s >/dev/null || die "EC2NodeClass 삭제 실패(인스턴스 프로파일 정리 안 됨, kubectl -n karpenter logs deploy/karpenter)"
+  n=$(aws iam list-instance-profiles --path-prefix /karpenter/ --query "length(InstanceProfiles[?contains(Path,'/$NAME/')])" --output text)
+  echo "   Karpenter 인스턴스 프로파일 ${n}개"
 }
 step_dns() {   # 화면 있는 앱의 원본 레코드(external-dns가 지움). 남아도 비용은 없다
   local a o z i r
@@ -66,7 +73,7 @@ echo "app-bird-3 끄기"
 run_steps \
   "apps|앱 ApplicationSet 삭제 → Ingress·ALB 정리 시작" \
   "alb|ALB 0개까지 기다림(남으면 멈춤)" \
-  "karpenter|Karpenter 앱 노드 0개까지(남으면 멈춤)" \
+  "karpenter|Karpenter 앱 노드 0개 → 노드 설정 삭제(인스턴스 프로파일 정리)" \
   "dns|앱별 원본 레코드 정리 확인" \
   "logs|Loki 정상 종료로 남은 로그를 S3에 올림(남으면 멈춤)" \
   "cluster|cluster 스택 삭제(EKS·노드그룹·Pod Identity)" \
