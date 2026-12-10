@@ -800,6 +800,8 @@ POST /api/jobs → 파드: DynamoDB에 작업 저장(queued) → SQS에 작업 I
 |---|---|---|---|
 | ArgoCD 맨 위(ApplicationSet·AppProject) | `install.sh`가 켤 때마다 apply → 지금 구조로 충분 | 켜 둔 채 고치므로 반영 누락 위험 → Git = 클러스터 비교 검사, 또는 부모 Application(3장) | lab-Q36 |
 | 켜기·끄기 자동화 | 핵심(비용). GitHub Actions·자동 끄기(10-7) | 거의 안 씀. 재해 복구용 "다시 만들기" 절차로 | lab-D029, Q34 |
+| 지우기 범위(lab-D036) | 기본은 비용 드는 것(cluster), 단계별·`--all` 선택 | `--to data`·`--all` 막음(데이터·도메인 보호) | lab-Q44 |
+| IaC 도구(lab-Q45) | CloudFormation 주, Terraform은 cluster만 번갈아(학습) | 하나로 통일할지 다시 정함 | lab-Q45 |
 | 끄기 때 로그 보존(`down.sh` logs) | 매번 일어남 → 필요 | 드묾(업그레이드·재구성 때) | lab-Q40 |
 | 노드 | 스팟, 관리 노드 1대, 앱 노드 1대 + Karpenter | 관리 노드 2대 이상(다른 가용 영역), 앱 기본 노드 2대 이상, 일부 온디맨드, Loki 2개 | lab-Q32 |
 | 예고 없는 노드 소실 | 시험으로 확인하는 수준 | 자동 복구·알림 | lab-Q42 |
