@@ -151,8 +151,12 @@ step_app() {
     echo "   ⚠ [$a] 화면 파일 없음(${w:-지운 기록 없음, 원인 확인}) → Actions app-bird-3-frontend 실행"
   done
 }
+step_ready() {   # 비용 나기 직전 최종 확인만(아무것도 만들지 않음). up.sh --to ready = 비용 0으로 준비가 다 됐는지 확인(사용자 2026-12-10)
+  gate stop; READY_OK=1
+  echo "   ✅ 클러스터 준비 완료: 남아야 할 것·손으로 할 것·앱 이미지·도구 모두 됨(여기까지 비용 0). 켜기: bash services/app-bird-3/ops/up.sh --from cluster"
+}
 step_cluster() {
-  echo "   ▶ 클러스터 만들기 전 점검(빠진 것이 있으면 멈춤)"; gate stop
+  if [[ -z ${READY_OK:-} ]]; then echo "   ▶ 클러스터 만들기 전 점검(빠진 것이 있으면 멈춤)"; gate stop; else echo "   (바로 앞 ready 단계에서 확인함)"; fi
   local v=${K8S_VERSION:-$(cfg p cluster.kubernetesVersion)} role
   [[ -z $v ]] && stack_exists $NAME-cluster && v=$(aws cloudformation describe-stacks --stack-name $NAME-cluster --query "Stacks[0].Parameters[?ParameterKey=='KubernetesVersion'].ParameterValue" --output text)
   [[ -z $v ]] && v=$(aws eks describe-cluster-versions --default-only --query 'clusterVersions[0].clusterVersion' --output text)
@@ -198,6 +202,7 @@ run_steps \
   "data|앱별 data 스택: 테이블·ECR(보존), 빈 테이블이면 백업에서 되살림" \
   "edge|앱별 edge 스택: CloudFront 인증서(us-east-1, 화면 있는 앱)" \
   "app|앱별 app 스택: 파드 역할·원본 인증서·S3·CloudFront·레코드" \
+  "ready|클러스터 직전 최종 확인(빠지면 멈춤, 아무것도 안 만듦, 여기까지 비용 0)" \
   "cluster|직전 점검(빠지면 멈춤) → cluster 스택: EKS·노드·Pod Identity (여기부터 비용)" \
   "kubeconfig|kubectl 연결·노드 Ready" \
   "argocd|install.sh: ArgoCD → LBC·external-dns·앱(깃에서)" \
