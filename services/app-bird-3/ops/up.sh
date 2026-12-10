@@ -16,15 +16,33 @@ parse_opts "$@"
 # 남아야 할 것(check-keep pre: A·B, 앱 이미지 포함) + 손으로 할 것(ops/manual.yaml).
 # check 단계에서는 빠진 것을 경고만 하고 지나가고(그사이 base~app이 만들거나 이미지 빌드를 돌릴 수 있게),
 # cluster 단계 직전에 다시 확인해 빠진 것이 있으면 멈춘다(비용 나기 전, 사용자 2026-12-10, lab-Q44 ②⑧).
+# 앱 이미지가 없을 때 무엇을 하면 되는지(lab-Q44 빈틈 4). 이미지 워크플로는 빌드 뒤 매니페스트 태그를 main에 커밋하므로
+# CloudShell 저장소가 예전 태그를 보고 있으면 git pull이 필요하다. 조회만 하고 저장소는 바꾸지 않는다.
+KFILE=services/app-bird-3/cluster/apps/%s/base/kustomization.yaml
+tag_of() { { grep -A1 "name: $NAME/$1\$" || true; } | sed -n 's/.*newTag: "\(.*\)"/\1/p'; }   # 표준 입력의 kustomization에서 태그
+has_image() { aws ecr describe-images --repository-name "$NAME/$1" --image-ids imageTag="$2" >/dev/null 2>&1; }
+image_hint() {
+  local a=$1 f lt rt w; f=$(printf "$KFILE" "$a")
+  lt=$(tag_of "$a" <"$ROOT/$f"); [[ -n $lt ]] || return 0
+  has_image "$a" "$lt" && return 0
+  w=$(python3 "$OPS/backup.py" why "ecr-$a" 2>/dev/null)
+  echo "   ℹ [$a] 앱 이미지 $NAME/$a:$lt 없음${w:+ — $w}"
+  git -C "$ROOT" fetch -q origin main 2>/dev/null && rt=$(git -C "$ROOT" show "origin/main:$f" 2>/dev/null | tag_of "$a")
+  if [[ -n $rt && $rt != "$lt" ]] && has_image "$a" "$rt"; then
+    echo "     → main에는 이미 새 태그 $rt 이미지가 있음: git pull 하고 bash services/app-bird-3/ops/up.sh --from cluster"
+  elif [[ -n $rt && $rt != "$lt" ]]; then
+    echo "     → main 태그는 $rt(아직 ECR에 없음): Actions app-bird-3-image 가 끝나기를 기다린 뒤 git pull → up.sh --from cluster"
+  else
+    echo "     → ① GitHub Actions → app-bird-3-image → Run workflow(main) ② 끝나면(빌드 + main에 태그 커밋, 약 5분) git pull ③ bash services/app-bird-3/ops/up.sh --from cluster"
+  fi
+}
 gate() {   # $1 warn|stop
   local ok=1
   bash "$SVC/ops/check/check-keep.sh" pre || ok=0
   bash "$SVC/ops/check/check-manual.sh" || ok=0
   ((ok)) && return 0
-  [[ $1 == warn ]] && { echo "   ⚠ 위 ❌는 지금은 경고만: cluster 단계 직전에 다시 확인하고 그때도 있으면 멈춤(troubleshooting.md, 배포 키 runbook 4-5 B, 이미지는 Actions app-bird-3-image)"; return 0; }
-  local a w; for a in $(cfg apps); do   # 일부러 지운 이미지면 언제·어느 명령으로 지웠는지(lab-D036 g)
-    w=$(python3 "$OPS/backup.py" why "ecr-$a" 2>/dev/null); [[ -n $w ]] && echo "   ℹ [$a] 앱 이미지: $w → Actions app-bird-3-image 실행"
-  done
+  [[ $1 == warn ]] && { echo "   ⚠ 위 ❌는 지금은 경고만: cluster 단계 직전에 다시 확인하고 그때도 있으면 멈춤(troubleshooting.md, 배포 키 runbook 4-5 B, 이미지는 Actions app-bird-3-image → 끝나면 git pull)"; return 0; }
+  local a; for a in $(cfg apps); do image_hint "$a"; done
   die "cluster 단계 직전 점검 실패(위 ❌) → 클러스터를 만들지 않음(비용 0). 채운 뒤: bash services/app-bird-3/ops/up.sh --from cluster"
 }
 step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생성 + 남아야 할 것·손으로 할 것(경고만)
