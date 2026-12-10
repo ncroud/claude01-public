@@ -727,3 +727,9 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - main `8379a09` 병합 뒤 ArgoCD가 바로 못 가져감 → `argocd.argoproj.io/refresh=hard`로 새로고침 → 새 파드 2개 `2/2 Running`(새 파드 하나는 잠깐 Pending, 약 30초), lab `Synced/Healthy`.
 - health 200(프록시 거침), HPA `cpu: 0%/100%, 0/5`(기준 2개), Prometheus `sum(envoy_cluster_upstream_rq_total)` 값이 들어옴(헬스 검사는 8080으로 바로 가서 안 셈).
 - 판단: Envoy 설정이 실제로 받아들여짐(미검증 위험 해소).
+
+### 실험 25. 클러스터 끄기(단계별 시간 첫 측정)
+- 명령: `down.sh`를 `tee`로 기록하고 전체 시간을 잼(단계 제목에 UTC 시각), 03:03:52 UTC 시작.
+- 단계별 시간: apps 03:03:52(3초) → alb 03:03:55(1초, ALB 0개) → karpenter 03:03:56(**1분 16초**, nodeclaim 1개 삭제) → dns 03:05:12(2초) → logs 03:05:14(6초, Loki 정상 종료) → cluster 03:05:20(**7분 4초**) → check-keep post 03:12:24(약 40초, 모두 통과).
+- **전체 553초(9분 13초).** 이 중 cluster 단계가 약 77%. 실험 21의 6분 44초와 비슷함.
+- 판단: 끄기 정상. 클러스터 비용 0. Grafana 역할도 check-keep에 들어간 뒤 첫 끄기에서 통과함.
