@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 손으로 할 것(ops/manual.yaml)이 되어 있나 확인(조회만, 비용 0, 값은 출력하지 않음). 하나라도 ❌면 종료 코드 1.
+# 손으로 할 것(ops/manual.yaml)이 되어 있나 확인(조회만, 비용 0, 값은 출력하지 않음).
+# 클러스터 기동에 꼭 필요한 것(needed: true)이 빠지면 ❌·종료 코드 1, 꼭 필요하지 않은 것은 ⚠ 알림만(종료 코드 0).
 #   bash check-manual.sh
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -28,14 +29,15 @@ ecr_lifecycle() { local a; for a in $APPS; do aws ecr get-lifecycle-policy --reg
 
 fails=0
 echo "== 손으로 할 것(ops/manual.yaml) =="
-while IFS=$'\t' read -r name kind where fn; do
+while IFS='|' read -r name kind where fn need; do
   if [[ -z $fn ]]; then printf '  ⚪ %-6s %s: 확인 안 함(사람이 확인, %s)\n' "$kind" "$name" "$where"; continue; fi
   "$fn"; s=$?
   case $s in
     0) printf '  ✅ %-6s %s\n' "$kind" "$name";;
     2) printf '  ⚠ %-6s %s: 확인 불가(연결 안 됨, %s)\n' "$kind" "$name" "$where";;
-    *) printf '  ❌ %-6s %s → %s\n' "$kind" "$name" "$where"; fails=$((fails+1));;
+    *) if [[ $need == true ]]; then printf '  ❌ %-6s %s → %s (클러스터에 꼭 필요)\n' "$kind" "$name" "$where"; fails=$((fails+1))
+       else printf '  ⚠ %-6s %s → %s (알림만, 클러스터 기동과 상관없어 진행)\n' "$kind" "$name" "$where"; fi;;
   esac
 done < <(python3 -c 'import sys,yaml
-for i in yaml.safe_load(open(sys.argv[1])): print("\t".join([i["name"], i["kind"], i["where"], i.get("check") or ""]))' "$here/../manual.yaml")
-((fails == 0)) && echo "결과: 손으로 할 것 모두 됨" || { echo "결과: 손으로 할 것 ${fails}개 안 됨"; exit 1; }
+for i in yaml.safe_load(open(sys.argv[1])): print("|".join([i["name"], i["kind"], i["where"], i.get("check") or "", "true" if i.get("needed") else "false"]))' "$here/../manual.yaml")
+((fails == 0)) && echo "결과: 클러스터에 꼭 필요한 손 항목 모두 됨(⚠는 알림)" || { echo "결과: 클러스터에 꼭 필요한 손 항목 ${fails}개 안 됨"; exit 1; }

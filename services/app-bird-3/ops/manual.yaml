@@ -1,40 +1,51 @@
 # 손으로 할 것 목록(lab-D036 c, lab-Q44 ⑧). 스크립트가 만들거나 지우지 않는다.
 # kind: 꼭 손(스크립트가 스스로 못 만듦·바깥 일) / 일부러 남김(자동으로 만들 수 있으나 지우기에서 빼고 손으로 둠)
 # check: ops/check/check-manual.sh 안의 함수 이름(없으면 "확인 안 함", 사람이 확인)
-# up.sh: check 단계에서 표로 보여 주고 ❌면 경고만, cluster 단계 직전에 다시 확인해 ❌면 멈춘다(비용 나기 전, 사용자 2026-12-10).
+# needed: 클러스터가 뜨는 데 꼭 필요하면 true(빠지면 cluster 직전에 멈춤), 아니면 false(알림만 하고 진행, 사용자 2026-12-10)
+# up.sh: check 단계에서 표로 보여 주고 빠지면 경고만, cluster 단계 직전에 다시 확인해 needed: true가 빠졌으면 멈춘다(비용 나기 전, 사용자 2026-12-10).
+# 꼭 필요하지 않은 것(CI·예산·수명 주기)은 이미지 빌드·비용 알림·정리용이라 클러스터 기동과 상관없다.
 - name: IAM 사용자 lab·그룹·정책
   kind: 꼭 손
   where: runbook 0-1(루트)
   check: lab_user
+  needed: true
 - name: Route 53 호스팅 영역(앱별 web.hostedZoneId)
   kind: 꼭 손
   where: 도메인 등록 업체·Route 53
   check: hosted_zones
+  needed: true
 - name: SSM 배포 키 /app-bird-3/argocd/deploy-key
   kind: 꼭 손
   where: runbook 4-5 B
   check: deploy_key_ssm
+  needed: true
 - name: GitHub 배포 키 등록(읽기 전용)
   kind: 꼭 손
   where: runbook 1장(배포 키 다시 등록)
   check: deploy_key_github
+  needed: true
 - name: GitHub 시크릿 LAB_CI_ROLE_ARN
   kind: 꼭 손
   where: runbook 0-3 4번
   check: ""
+  needed: false
 - name: GitHub OIDC 공급자
   kind: 일부러 남김
   where: runbook 0-1 5번(루트)
   check: oidc_provider
+  needed: false
 - name: CI 역할 app-bird-3-ci
   kind: 일부러 남김
   where: runbook 0-3
   check: ci_role
+  needed: false
 - name: 예산 app-bird-3
   kind: 일부러 남김
   where: runbook 0-2 4번
   check: budget
+  needed: false
 - name: ECR 수명 주기(앱별)
   kind: 일부러 남김
   where: manual/README.md(최근 30개)
   check: ecr_lifecycle
+  needed: false
