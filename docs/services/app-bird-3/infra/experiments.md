@@ -760,3 +760,7 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - `inventory.py --save` (12:15 UTC): 스택 소속 27, 손 3, 스택 자체 5, EKS 3, ⚠ 스택 밖 13. 스택 밖 13 = EC2 Fleet 기록 12(Karpenter·노드그룹이 노드를 띄울 때 남긴 instant fleet, 비용 0) + 비밀 헤더 SSM 1(up.sh가 만듦) → 진짜 남은 자원 0. 조회가 이 둘을 따로 표시하게 고침. EKS 3(pod identity)은 클러스터가 꺼져 있는데 태그 조회에 남은 기록.
 - `up.sh --to ready` (12:16 UTC): 완전 기본 ✅, AWS 사전 확인 ✅(Kubernetes 기본 버전, 스팟 역할 있음, vCPU 한도 96 ≥ 12), "✅ 클러스터 준비 완료". 걸린 시간 표 자동 표시: check 52초 · 스택 5개 18초 · ready 42초 = **1분 52초**, 비용 0.
 - 판단: ready·조회 정상. check와 ready가 같은 점검을 두 번(약 40초) → 필요하면 나중에 줄임.
+
+### 실험 30. bootstrap-lab.sh 미리 보기 첫 실행(lab-D036 m, main `1619cf4`)
+- `bootstrap-lab.sh --dry-run`: 실행자 lab 확인 ✅, 배포 키 SSM 있음 → 건너뜀, CI 역할 있음 → 신뢰 정책·인라인 정책 2개를 저장소 JSON으로 다시 쓸 예정(미리 보기라 안 씀), 관리자 SSM 있음. 계정 ID 출력 없음.
+- 판단: 지금 계정은 4단계가 이미 다 되어 있어 실제 실행은 필요 없음(실행하면 CI 역할 정책을 저장소 JSON과 같게 덮어씀). bootstrap-root.sh는 루트 CloudShell에서 공개 저장소로 실행해야 해 공개 저장소 동기화 뒤.
