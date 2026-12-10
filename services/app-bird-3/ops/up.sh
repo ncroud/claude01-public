@@ -36,8 +36,23 @@ image_hint() {
     echo "     → ① GitHub Actions → app-bird-3-image → Run workflow(main) ② 끝나면(빌드 + main에 태그 커밋, 약 5분) git pull ③ bash services/app-bird-3/ops/up.sh --from cluster"
   fi
 }
+# 도구: kubectl은 CloudShell 기본. helm이 없으면(새 CloudShell) 고정 버전을 ~/bin에 받아 둔다(steps.sh가 PATH에 넣음).
+# argocd 단계(클러스터 비용이 나는 중)에서 멈추지 않게 비용 나기 전에 준비하고, 끝내 없으면 cluster 직전에 멈춘다(lab-Q44 대책 2).
+HELM_VERSION=v3.16.4
+ensure_tools() {
+  command -v helm >/dev/null && { echo "   helm $(helm version --short 2>/dev/null) 있음"; return 0; }
+  local arch d u; case $(uname -m) in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo "   ⚠ helm 자동 설치 못 함(CPU $(uname -m))"; return 0;; esac
+  d=$(mktemp -d); u=https://get.helm.sh/helm-$HELM_VERSION-linux-$arch.tar.gz
+  if curl -fsSL "$u" -o "$d/h.tgz" && curl -fsSL "$u.sha256sum" -o "$d/h.sha" \
+     && [[ $(sha256sum "$d/h.tgz" | cut -d' ' -f1) == "$(cut -d' ' -f1 "$d/h.sha")" ]] \
+     && tar -xzf "$d/h.tgz" -C "$d" "linux-$arch/helm" && mkdir -p "$HOME/bin" && install -m 755 "$d/linux-$arch/helm" "$HOME/bin/helm"; then
+    echo "   helm 없음 → $HELM_VERSION 을 ~/bin 에 설치(체크섬 확인)"
+  else echo "   ⚠ helm 자동 설치 실패(네트워크·체크섬) → cluster 직전에 다시 확인"; fi
+  rm -rf "$d"; return 0
+}
 gate() {   # $1 warn|stop
-  local ok=1
+  local ok=1 c
+  for c in kubectl helm; do command -v $c >/dev/null || { echo "  ❌ 도구 $c 없음(CloudShell, argocd 단계에 필요)"; ok=0; }; done
   bash "$SVC/ops/check/check-keep.sh" pre || ok=0
   bash "$SVC/ops/check/check-manual.sh" || ok=0
   ((ok)) && return 0
@@ -48,6 +63,7 @@ gate() {   # $1 warn|stop
 step_check() {   # app.yaml 형식(틀리면 멈춤) + 비밀 헤더 자동 생성 + 남아야 할 것·손으로 할 것(경고만)
   cfg check || die "app.yaml aws 블록 오류"
   origin_verify
+  ensure_tools
   gate warn
 }
 # 앱별 CloudFront→ALB 비밀 헤더(app.yaml web.originVerifyParam): 없으면 무작위로 만들고, 있으면 그대로 둔다(lab-Q44 ①).

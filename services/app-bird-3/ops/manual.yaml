@@ -44,8 +44,8 @@
   where: runbook 0-2 4번
   check: budget
   needed: false
-- name: ECR 수명 주기(앱별)
-  kind: 일부러 남김
-  where: manual/README.md(최근 30개)
-  check: ecr_lifecycle
+- name: 관리자 비밀번호 SSM /app-bird-3/<앱>/admin(aws.admin 앱)
+  kind: 꼭 손
+  where: ops/README(admin-set.py --save-ssm), 없으면 admin 단계가 관리자 없이 지나감
+  check: admin_ssm
   needed: false

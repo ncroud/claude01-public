@@ -25,7 +25,7 @@ deploy_key_github() {
 oidc_provider() { aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text 2>/dev/null | grep -q token.actions.githubusercontent.com; }
 ci_role()       { aws iam get-role --role-name "$NAME-ci" >/dev/null 2>&1; }
 budget()        { aws budgets describe-budget --account-id "$(aws sts get-caller-identity --query Account --output text)" --budget-name "$NAME" >/dev/null 2>&1; }
-ecr_lifecycle() { local a; for a in $APPS; do aws ecr get-lifecycle-policy --region $R --repository-name "$NAME/$a" >/dev/null 2>&1 || return 1; done; }
+admin_ssm()     { local a; for a in $APPS; do [[ $(cfg get "$a" admin) == true ]] || continue; aws ssm get-parameter --region $R --name "/$NAME/$a/admin" --query Parameter.Name --output text >/dev/null 2>&1 || return 1; done; }
 
 fails=0
 echo "== 손으로 할 것(ops/manual.yaml) =="
