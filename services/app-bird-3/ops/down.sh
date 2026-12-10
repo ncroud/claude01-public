@@ -2,7 +2,7 @@
 # app-bird-3 끄기(lab-D029, runbook 4-4 F 2026-12-04 실측 순서). 비용 나는 cluster 스택만 지우고 나머지는 남긴다.
 # CloudShell에서 저장소 맨 위로부터: bash services/app-bird-3/ops/down.sh [옵션]   옵션은 up.sh와 같다(--list·--pause·--only·--skip·--from·--to·--dry-run)
 # 지우기 수준(lab-D036, 기본 cluster = 비용 드는 것만):
-#   --level app    + 앱별 app·edge 스택(CloudFront·레코드 등). 남김 자원(버킷·인증서·파드 역할)은 남음
+#   --level app    + 앱별 app·edge 스택(CloudFront·레코드 등). 남김 자원(버킷·인증서·파드 역할)은 남음(다시 켤 때 up.sh --orphan import)
 #   --level data   + 앱별 data 스택. 남김 자원(테이블·ECR)은 남음
 #   --level all    + base 스택과 그 자원 전부(VPC·서브넷·역할 7개·Loki 버킷과 로그·실행 템플릿) + 비밀 헤더 SSM(켤 때 다시 만듦).
 #                  --purge all 필요, 'app-bird-3' 직접 입력(또는 CONFIRM_ALL=app-bird-3) 확인. 다시 켜면 up.sh가 전부 새로 만든다
@@ -86,10 +86,7 @@ check_level() {   # 잘못 고른 조합은 아무것도 지우기 전에 멈춘
     [[ $DATA_KEYS == *" $k "* && $level != data && $level != all ]] && die "--purge $k 는 --level data 또는 all 과 함께"
     [[ $level == cluster ]] && die "--purge 는 --level app 또는 data 와 함께"
   done
-  # ③(남은 자원 가져오기) 전까지: 이름이 고정된 남김 자원을 남기면 다시 켤 때 같은 이름으로 만들다 실패한다 → 함께 지우게 함
-  local need=" frontend cflogs podrole " k; [[ $level == data || $level == all ]] && need+="dynamodb ecr "
-  [[ $level == cluster ]] && return 0
-  for k in $need; do picked "$k" || die "--level $level 은 지금 --purge 에 $k 도 필요(남기면 다시 켤 때 이름이 겹쳐 실패, lab-Q44 ③ 전). 전부: --purge all"; done
+  # 남긴 남김 자원은 다시 켤 때 up.sh --orphan import 로 그대로 쓰거나(③), 기본(stop)이면 거기서 안내하고 멈춘다
   return 0
 }
 del_stack() {   # $1 스택 $2 리전

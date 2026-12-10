@@ -1,5 +1,5 @@
 # up.sh·down.sh 공용: 단계 실행기와 공용 함수(직접 실행하지 않음).
-# 옵션: --only a,b  --skip a,b  --from a  --to a  --pause  --dry-run  --list   (down.sh만: --level cluster|app|data|all, --purge a,b|all)
+# 옵션: --only a,b  --skip a,b  --from a  --to a  --pause  --dry-run  --list   (down.sh만: --level cluster|app|data|all, --purge a,b|all / up.sh만: --orphan stop|import)
 set -euo pipefail
 export PATH="$HOME/bin:$PATH"
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +10,7 @@ ROOT="$(cd "$OPS/../../.." && pwd)"          # 저장소 맨 위
 SVC="$ROOT/services/app-bird-3"
 CFN="$SVC/aws/cfn"
 
-only=""; skip=""; from=""; to=""; pause=0; dry=0; list=0; level=cluster; purge=""
+only=""; skip=""; from=""; to=""; pause=0; dry=0; list=0; level=cluster; purge=""; orphan=stop
 parse_opts() {
   while (($#)); do case $1 in
     --only) only=",$2,"; shift 2;; --skip) skip=",$2,"; shift 2;;
@@ -18,6 +18,7 @@ parse_opts() {
     --pause) pause=1; shift;; --dry-run) dry=1; shift;; --list) list=1; shift;;
     --level) level=$2; shift 2; [[ $level =~ ^(cluster|app|data|all)$ ]] || { echo "--level은 cluster|app|data|all" >&2; exit 2; };;
     --purge) purge=",$2,"; shift 2;;
+    --orphan) orphan=$2; shift 2; [[ $orphan =~ ^(stop|import)$ ]] || { echo "--orphan은 stop|import" >&2; exit 2; };;
     -h|--help) sed -n '2,/^set /p' "$0" | sed '$d'; exit 0;;
     *) echo "모르는 옵션: $1 (--help)" >&2; exit 2;;
   esac; done

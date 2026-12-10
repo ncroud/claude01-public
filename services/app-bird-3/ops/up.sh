@@ -8,6 +8,7 @@
 #   --from a / --to a 어디서부터·어디까지      --dry-run  실행하지 않고 순서만
 #   값: 공통 services/app-bird-3/settings.yaml, 앱별 cluster/apps/<앱>/app.yaml(aws). 보기: python3 services/app-bird-3/ops/config.py show
 #   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(settings.yaml cluster.kubernetesVersion보다 우선),
+#   --orphan stop|import  스택은 없는데 남김 자원이 남았을 때: stop(기본) = 목록 보이고 멈춤, import = 스택으로 가져와 그대로 씀(lab-Q44 ③)
 #     RESTORE=<UTC 시각>|none(빈 테이블을 되살릴 백업, 기본 가장 최근. 목록: python3 services/app-bird-3/ops/backup.py list <테이블>)
 # 비용: cluster 단계부터 시간당 약 0.22달러(infra 10-8). 모든 단계는 다시 돌려도 결과가 같다.
 source "$(dirname "$0")/steps.sh"
@@ -120,29 +121,20 @@ origin_verify() {
     cluster_exists && echo "   ⚠ [$a] 클러스터가 켜져 있음: app·argocd 단계를 함께 돌려야 CloudFront와 ALB 값이 맞음(한쪽만 돌리면 403)"
   done
 }
-step_backup() { deploy $NAME-backup backup.yaml "$AWS_REGION"; }   # 백업 버킷(어떤 지우기에서도 남김, lab-D036 f)
-# base 스택이 없는데 그 자원(모두 남김 설정)이 남아 있으면 새로 만들다 이름 충돌·VPC 중복 → 만들기 전에 멈춤(가져오기는 lab-Q44 ③)
-base_leftovers() {
-  local r x
-  for r in eks-cluster eks-node lbc external-dns loki grafana karpenter; do
-    aws iam get-role --role-name "$NAME-$r" >/dev/null 2>&1 && echo "IAM 역할 $NAME-$r"; done
-  x=$(awk '/BucketName: app-bird-3-loki/{print $2}' "$CFN/base.yaml")
-  aws s3api head-bucket --bucket "$x" >/dev/null 2>&1 && echo "S3 Loki 버킷 $x"
-  x=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=$NAME --query 'length(Vpcs)' --output text 2>/dev/null)
-  [[ ${x:-0} != 0 ]] && echo "VPC $NAME(${x}개)"
-  aws ec2 describe-launch-templates --launch-template-names $NAME-node >/dev/null 2>&1 && echo "실행 템플릿 $NAME-node"
-  return 0
+# 스택이 없는데 그 남김 자원이 남아 있으면(지우기 수준 app·data·all에서 --purge 안 한 것 등): --orphan stop(기본)은 목록을 보이고 멈춤,
+# --orphan import는 남은 자원을 스택으로 가져온 뒤 이어서 일반 배포(lab-Q44 ③, lab-D036 a·b). 스택이 있으면 아무것도 안 함
+orphans() {   # $1 스택 $2 템플릿 $3 리전 [매개변수...]
+  stack_exists "$1" "$3" && return 0
+  local s=$1 t=$2 r=$3; shift 3
+  local c=0; python3 "$OPS/orphan.py" find "$s" "$t" "$r" "$@" || c=$?
+  ((c == 0)) && { echo "   $s 없음, 남은 자원 없음 → 새로 만듦"; return 0; }
+  ((c == 3)) || die "$s 남은 자원 확인 실패"
+  [[ $orphan == import ]] || die "남은 자원을 그대로 쓰려면: 같은 명령에 --orphan import (지우고 새로 만들려면 down.sh --level … --purge 로 지운 뒤 다시)"
+  python3 "$OPS/orphan.py" import "$s" "$t" "$r" "$@" || die "$s 가져오기 실패(위 안내)"
 }
+step_backup() { orphans $NAME-backup backup.yaml "$AWS_REGION"; deploy $NAME-backup backup.yaml "$AWS_REGION"; }   # 백업 버킷(어떤 지우기에서도 남김, lab-D036 f)
 step_base() {
   local p=()
-  if ! stack_exists $NAME-base; then
-    local left; left=$(base_leftovers)
-    if [[ -n $left ]]; then
-      echo "   ❌ base 스택은 없는데 그 자원이 남아 있음(새로 만들면 이름 충돌·VPC 중복):"; sed 's/^/      - /' <<<"$left"
-      die "남은 자원을 그대로 쓰려면 스택으로 가져오기가 필요(lab-Q44 ③ --orphan import, 아직 없음) → 지금은 남은 자원을 손으로 지우거나 가져오기 구현 뒤 다시 실행"
-    fi
-    echo "   base 스택 없음, 남은 자원 없음 → 새로 만듦(처음이면 몇 분)"
-  fi
   local c d; c=$(cfg p network.subnetCidrC); d=$(cfg p network.subnetCidrD)
   if ! stack_exists $NAME-base && [[ -z $c || -z $d ]]; then   # 처음: 손으로 만든 서브넷이 있으면 그 값을 읽어 쓴다(가져오기와 같은 값)
     c=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=$NAME-public-${AWS_REGION}c --query 'Subnets[0].CidrBlock' --output text 2>/dev/null)
@@ -152,6 +144,7 @@ step_base() {
   fi
   [[ -n $c ]] && p+=(SubnetCidrC="$c" SubnetCidrD="$d")
   p+=(VpcCidr="$(cfg p network.vpcCidr)" AlbSubnetCidrC="$(cfg p network.albSubnetCidrC)" AlbSubnetCidrD="$(cfg p network.albSubnetCidrD)" DnsZoneIds="$(cfg zones)")
+  orphans $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
   deploy $NAME-base base.yaml "$AWS_REGION" "${p[@]}"
 }
 # 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/config.py). APP=<앱>을 주면 그 앱만.
@@ -159,14 +152,14 @@ apps() { if [[ -n ${APP:-} ]]; then echo "$APP"; else cfg apps; fi; }
 params() { mapfile -t P < <(cfg params "$1" "$2"); }
 step_data() {   # 테이블이 비어 있으면 백업에서 되살린다(데이터가 있으면 그대로, lab-D036 f)
   local a t; for a in $(apps); do
-    params "$a" data; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"
+    params "$a" data; orphans $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"
     t=$(cfg get "$a" table); [[ -n $t ]] && { python3 "$OPS/backup.py" restore "$t" "${RESTORE:-latest}" || die "[$a] $t 되살리기 실패"; }
   done
 }
 step_edge() {
   local a; for a in $(apps); do
     [[ -n $(cfg get "$a" web.domain) ]] || { echo "   [$a] 화면 없음 → 건너뜀"; continue; }
-    params "$a" edge; deploy $NAME-app-$a-edge app-edge.yaml "$EDGE_REGION" "${P[@]}"
+    params "$a" edge; orphans $NAME-app-$a-edge app-edge.yaml "$EDGE_REGION" "${P[@]}"; deploy $NAME-app-$a-edge app-edge.yaml "$EDGE_REGION" "${P[@]}"
   done
 }
 step_app() {
@@ -178,6 +171,7 @@ step_app() {
       ov=$(aws ssm get-parameter --name "$(cfg get "$a" web.originVerifyParam)" --with-decryption --query Parameter.Value --output text) || die "[$a] SSM $(cfg get "$a" web.originVerifyParam) 없음(manual/README 비밀 값)"
       P+=(EdgeCertificateArn="$cert" OriginVerify="$ov")
     fi
+    orphans $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
     deploy $NAME-app-$a app.yaml "$AWS_REGION" "${P[@]}"
   done
   unset ov P
