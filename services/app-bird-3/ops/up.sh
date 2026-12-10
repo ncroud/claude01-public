@@ -84,8 +84,28 @@ origin_verify() {
   done
 }
 step_backup() { deploy $NAME-backup backup.yaml "$AWS_REGION"; }   # 백업 버킷(어떤 지우기에서도 남김, lab-D036 f)
+# base 스택이 없는데 그 자원(모두 남김 설정)이 남아 있으면 새로 만들다 이름 충돌·VPC 중복 → 만들기 전에 멈춤(가져오기는 lab-Q44 ③)
+base_leftovers() {
+  local r x
+  for r in eks-cluster eks-node lbc external-dns loki grafana karpenter; do
+    aws iam get-role --role-name "$NAME-$r" >/dev/null 2>&1 && echo "IAM 역할 $NAME-$r"; done
+  x=$(awk '/BucketName: app-bird-3-loki/{print $2}' "$CFN/base.yaml")
+  aws s3api head-bucket --bucket "$x" >/dev/null 2>&1 && echo "S3 Loki 버킷 $x"
+  x=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=$NAME --query 'length(Vpcs)' --output text 2>/dev/null)
+  [[ ${x:-0} != 0 ]] && echo "VPC $NAME(${x}개)"
+  aws ec2 describe-launch-templates --launch-template-names $NAME-node >/dev/null 2>&1 && echo "실행 템플릿 $NAME-node"
+  return 0
+}
 step_base() {
   local p=()
+  if ! stack_exists $NAME-base; then
+    local left; left=$(base_leftovers)
+    if [[ -n $left ]]; then
+      echo "   ❌ base 스택은 없는데 그 자원이 남아 있음(새로 만들면 이름 충돌·VPC 중복):"; sed 's/^/      - /' <<<"$left"
+      die "남은 자원을 그대로 쓰려면 스택으로 가져오기가 필요(lab-Q44 ③ --orphan import, 아직 없음) → 지금은 남은 자원을 손으로 지우거나 가져오기 구현 뒤 다시 실행"
+    fi
+    echo "   base 스택 없음, 남은 자원 없음 → 새로 만듦(처음이면 몇 분)"
+  fi
   local c d; c=$(cfg p network.subnetCidrC); d=$(cfg p network.subnetCidrD)
   if ! stack_exists $NAME-base && [[ -z $c || -z $d ]]; then   # 처음: 손으로 만든 서브넷이 있으면 그 값을 읽어 쓴다(가져오기와 같은 값)
     c=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=$NAME-public-${AWS_REGION}c --query 'Subnets[0].CidrBlock' --output text 2>/dev/null)
