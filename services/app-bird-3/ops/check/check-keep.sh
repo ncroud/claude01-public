@@ -28,7 +28,12 @@ echo "== A 무료 유지 =="
 for r in eks-cluster eks-node lbc external-dns loki grafana karpenter $APPS; do   # ci 역할은 클러스터와 상관없어 ops/manual.yaml에서 알림만
   has "IAM 역할 $NAME-$r" aws iam get-role --role-name "$NAME-$r" --query Role.RoleName --output text
 done
+# 백업 스택이 아직 없으면(처음 켤 때) 켜기 전 점검에서는 실패가 아님: up.sh backup 단계가 바로 만든다
+if [[ $mode == pre ]] && aws cloudformation describe-stacks --region $R --stack-name $NAME-backup 2>&1 >/dev/null | grep -q "does not exist"; then
+  printf '  ➕ %s\n' "S3 백업 버킷(app-bird-3-backup 스택): 아직 없음 → up.sh backup 단계가 만듦"
+else
 has "S3 백업 버킷(app-bird-3-backup 스택)" aws cloudformation describe-stacks --region $R --stack-name $NAME-backup --query "Stacks[0].Outputs[?OutputKey=='BackupBucketName'].OutputValue" --output text
+fi
 LOKI_BUCKET=$(aws cloudformation describe-stacks --region $R --stack-name $NAME-base --query "Stacks[0].Outputs[?OutputKey=='LokiBucketName'].OutputValue" --output text 2>/dev/null)
 has "S3 로그 버킷(Loki)" aws s3api get-bucket-location --bucket "${LOKI_BUCKET:-none}" --query LocationConstraint --output text
 # 값 일치(lab-D032): Git loki/values.yaml의 버킷 이름(손으로 씀)이 base 스택이 만든 버킷과 같은가. 다르면 로그가 저장되지 않는다
