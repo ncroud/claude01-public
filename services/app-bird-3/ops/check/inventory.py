@@ -82,8 +82,10 @@ def owner(key, phys, owned):
     if key[1] == "cloudformation": return "스택 자체"
     for p in phys:
         if p in owned: return owned[p]
+    if key[1] == "ec2" and res.startswith("fleet/"): return "EC2 Fleet 기록(Karpenter·노드그룹이 노드를 띄울 때 남김, 비용 0, 지울 것 없음)"
+    if key[1] == "ssm" and res.endswith("/origin-verify"): return "up.sh 자동(비밀 헤더, 없으면 만듦)"
     if key[1] == "iam" and res.startswith("instance-profile/eks-"): return "EKS 노드그룹(클러스터와 함께 지워짐)"
-    if key[1] == "eks" or (key[1] == "logs" and "/aws/eks/" in res): return "EKS(클러스터 스택과 함께)"
+    if key[1] == "eks" or (key[1] == "logs" and "/aws/eks/" in res): return "EKS(클러스터와 함께, 꺼져 있으면 태그 조회에 잠시 남은 기록)"
     return "⚠ 스택 밖"
 
 

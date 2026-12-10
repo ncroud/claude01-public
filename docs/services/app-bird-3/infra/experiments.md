@@ -755,3 +755,8 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 - 손으로 할 것: 4단계 관리자 비밀번호 SSM ⚠(알림만), 5단계 배포 키 접속 ✅, 시크릿 ⚪.
 - backup 스택 CREATE_COMPLETE(약 37초), base·data·app 갱신, edge 스택 CREATE_COMPLETE로 표시. data: 테이블 1105건 있어 되살리지 않음(의도대로).
 - 비용 드는 자원 없음(EKS 만들지 않음).
+
+### 실험 29. 자원 조회 첫 실행·ready 첫 실행(lab-Q44 ⑫, main `797c63b`)
+- `inventory.py --save` (12:15 UTC): 스택 소속 27, 손 3, 스택 자체 5, EKS 3, ⚠ 스택 밖 13. 스택 밖 13 = EC2 Fleet 기록 12(Karpenter·노드그룹이 노드를 띄울 때 남긴 instant fleet, 비용 0) + 비밀 헤더 SSM 1(up.sh가 만듦) → 진짜 남은 자원 0. 조회가 이 둘을 따로 표시하게 고침. EKS 3(pod identity)은 클러스터가 꺼져 있는데 태그 조회에 남은 기록.
+- `up.sh --to ready` (12:16 UTC): 완전 기본 ✅, AWS 사전 확인 ✅(Kubernetes 기본 버전, 스팟 역할 있음, vCPU 한도 96 ≥ 12), "✅ 클러스터 준비 완료". 걸린 시간 표 자동 표시: check 52초 · 스택 5개 18초 · ready 42초 = **1분 52초**, 비용 0.
+- 판단: ready·조회 정상. check와 ready가 같은 점검을 두 번(약 40초) → 필요하면 나중에 줄임.
