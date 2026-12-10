@@ -7,7 +7,8 @@
 #   --only a,b        그 단계만      --skip a,b  그 단계 빼고(손으로 할 때)
 #   --from a / --to a 어디서부터·어디까지      --dry-run  실행하지 않고 순서만
 #   값: 공통 services/app-bird-3/settings.yaml, 앱별 cluster/apps/<앱>/app.yaml(aws). 보기: python3 services/app-bird-3/ops/config.py show
-#   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(settings.yaml cluster.kubernetesVersion보다 우선)
+#   환경 변수(이번 한 번만 바꿀 때): APP=<앱>(앱 단계를 그 앱만), K8S_VERSION(settings.yaml cluster.kubernetesVersion보다 우선),
+#     RESTORE=<UTC 시각>|none(빈 테이블을 되살릴 백업, 기본 가장 최근. 목록: python3 services/app-bird-3/ops/backup.py list <테이블>)
 # 비용: cluster 단계부터 시간당 약 0.22달러(infra 10-8). 모든 단계는 다시 돌려도 결과가 같다.
 source "$(dirname "$0")/steps.sh"
 parse_opts "$@"
@@ -44,6 +45,7 @@ origin_verify() {
     cluster_exists && echo "   ⚠ [$a] 클러스터가 켜져 있음: app·argocd 단계를 함께 돌려야 CloudFront와 ALB 값이 맞음(한쪽만 돌리면 403)"
   done
 }
+step_backup() { deploy $NAME-backup backup.yaml "$AWS_REGION"; }   # 백업 버킷(어떤 지우기에서도 남김, lab-D036 f)
 step_base() {
   local p=()
   local c d; c=$(cfg p network.subnetCidrC); d=$(cfg p network.subnetCidrD)
@@ -60,7 +62,12 @@ step_base() {
 # 앱 단계는 app.yaml aws 블록이 있는 앱마다(ops/config.py). APP=<앱>을 주면 그 앱만.
 apps() { if [[ -n ${APP:-} ]]; then echo "$APP"; else cfg apps; fi; }
 params() { mapfile -t P < <(cfg params "$1" "$2"); }
-step_data() { local a; for a in $(apps); do params "$a" data; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"; done; }
+step_data() {   # 테이블이 비어 있으면 백업에서 되살린다(데이터가 있으면 그대로, lab-D036 f)
+  local a t; for a in $(apps); do
+    params "$a" data; deploy $NAME-app-$a-data app-data.yaml "$AWS_REGION" "${P[@]}"
+    t=$(cfg get "$a" table); [[ -n $t ]] && { python3 "$OPS/backup.py" restore "$t" "${RESTORE:-latest}" || die "[$a] $t 되살리기 실패"; }
+  done
+}
 step_edge() {
   local a; for a in $(apps); do
     [[ -n $(cfg get "$a" web.domain) ]] || { echo "   [$a] 화면 없음 → 건너뜀"; continue; }
@@ -122,8 +129,9 @@ step_verify() {   # 화면 있는 앱마다 https://<도메인>/api/health 200, 
 echo "app-bird-3 켜기"
 run_steps \
   "check|켜기 전 점검(check-keep pre + 손으로 할 것, 빠지면 경고만)" \
+  "backup|backup 스택: 백업 버킷(지우지 않음)" \
   "base|base 스택: VPC·역할·실행 템플릿(유지)" \
-  "data|앱별 data 스택: 테이블·ECR(보존)" \
+  "data|앱별 data 스택: 테이블·ECR(보존), 빈 테이블이면 백업에서 되살림" \
   "edge|앱별 edge 스택: CloudFront 인증서(us-east-1, 화면 있는 앱)" \
   "app|앱별 app 스택: 파드 역할·원본 인증서·S3·CloudFront·레코드" \
   "cluster|직전 점검(빠지면 멈춤) → cluster 스택: EKS·노드·Pod Identity (여기부터 비용)" \

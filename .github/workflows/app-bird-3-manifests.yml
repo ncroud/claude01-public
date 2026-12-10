@@ -50,7 +50,7 @@ jobs:
       - name: CloudFormation 문법(cfn-lint)
         run: |
           pip install -q cfn-lint==1.61.0
-          cfn-lint --regions ap-northeast-2 -- services/app-bird-3/aws/cfn/{base,cluster,app,app-data}.yaml
+          cfn-lint --regions ap-northeast-2 -- services/app-bird-3/aws/cfn/{backup,base,cluster,app,app-data}.yaml
           cfn-lint --regions us-east-1 -- services/app-bird-3/aws/cfn/app-edge.yaml
       - name: 공용 검사(ArgoCD, 앱 등록 정보, 플랫폼, ingress)
         run: python3 services/app-bird-3/cluster/tools/ci/check-manifests.py common

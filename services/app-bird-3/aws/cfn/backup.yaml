@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: app-bird-3 백업(서울, 보존) - 지울 때 DynamoDB 백업(JSON)과 지운 기록. lab-D036 f·g, lab-Q44 ⑤.
+# 스택 이름: app-bird-3-backup. up.sh 맨 앞(backup 단계)에서 만들고, down.sh는 어떤 수준(--level all 포함)에서도 지우지 않는다.
+# 안: dynamodb/<테이블>/<UTC 시각>.json(지운 날짜·시각), deleted/<UTC 시각>-<무엇>.json(백업 없이 지운 것: 무엇·언제·어느 명령).
+# 버전 관리를 켜 두어 실수로 덮어써도 이전 판이 남는다. 크기가 작아 비용은 거의 0.
+
+Resources:
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: app-bird-3-backup-otc7w2m5
+      VersioningConfiguration: { Status: Enabled }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-versions-90d
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 90 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags:
+        - { Key: Service, Value: app-bird-3 }
+        - { Key: Env, Value: lab }
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+Outputs:
+  BackupBucketName:
+    Value: !Ref BackupBucket
