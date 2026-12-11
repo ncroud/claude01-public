@@ -33,6 +33,12 @@ for x in json.load(sys.stdin).get("Answer",[]):
   if x.get("type")==2: print(x["data"].lower().rstrip("."))' <<<"$got" | sort)
     [[ -n $want && $want == "$got" ]] || return 1
   done; }
+# SOA 부정 캐시가 60초 이하인가(lab-Q38: 길면 켠 직후 CloudFront 502 OriginDnsError)
+soa_negttl() {
+  local z t v; for z in $(for a in $APPS; do cfg get "$a" web.hostedZoneId; done | sort -u); do
+    read -r t v < <(aws route53 list-resource-record-sets --hosted-zone-id "$z" --query "ResourceRecordSets[?Type=='SOA']|[0].[TTL,ResourceRecords[0].Value]" --output text 2>/dev/null) || return 1
+    v=${v##* }; [[ -n $t && $t -le 60 || -n $v && $v -le 60 ]] || return 1
+  done; }
 caller_lab()    { [[ $(aws sts get-caller-identity --query Arn --output text 2>/dev/null) == *":user/$(cfg p cluster.operator)" ]]; }
 lab_user()      { aws iam get-user --user-name "$(cfg p cluster.operator)" >/dev/null 2>&1; }
 hosted_zones()  { local a z; for a in $APPS; do z=$(cfg get "$a" web.hostedZoneId); [[ -z $z ]] && continue; aws route53 get-hosted-zone --id "$z" >/dev/null 2>&1 || return 1; done; }

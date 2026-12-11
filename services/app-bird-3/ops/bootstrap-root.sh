@@ -70,6 +70,18 @@ for a in $(cfg apps); do
   echo "  ✅ Route 53 영역 $apex 만듦(ID ${ex:-dry-run}) → settings.yaml hostedZoneId를 이 값으로 고치고 Claude에게 알림"
   [[ -n $ex ]] && { echo "     → 3단계(손): 등록 업체 네임서버를 아래 4개로:"; aws route53 get-hosted-zone --id "$ex" --query DelegationSet.NameServers --output text | tr '\t' '\n' | sed 's/^/        /'; }
 done
+# 5-1) SOA 부정 캐시 60초(lab-Q38): 클러스터를 켤 때마다 origin 레코드가 새로 생기는데, 그 전에 받은 "없음" 답을
+#      CloudFront가 SOA TTL(기본 900초)만큼 기억해 502(OriginDnsError)를 냄 → SOA TTL·최솟값을 60으로
+for z in $(for a in $(cfg apps); do cfg get "$a" web.hostedZoneId; done | sort -u); do
+  aws route53 get-hosted-zone --id "$z" >/dev/null 2>&1 || continue
+  read -r n t v < <(aws route53 list-resource-record-sets --hosted-zone-id "$z" --query "ResourceRecordSets[?Type=='SOA']|[0].[Name,TTL,ResourceRecords[0].Value]" --output text)
+  read -r -a f <<<"$v"
+  if [[ $t == 60 && ${f[6]} == 60 ]]; then echo "  ✅ SOA 부정 캐시 60초($z)"; continue; fi
+  f[6]=60; nv="${f[*]}"
+  run aws route53 change-resource-record-sets --hosted-zone-id "$z" --change-batch \
+    "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"$n\",\"Type\":\"SOA\",\"TTL\":60,\"ResourceRecords\":[{\"Value\":\"$nv\"}]}}]}" >/dev/null
+  echo "  ✅ SOA 부정 캐시 ${t}초 → 60초($z)"
+done
 # 6) 비용 할당 태그 Service(태그 붙은 비용이 한 번 집계돼야 켤 수 있음 → 처음엔 실패할 수 있어 알림만)
 if run aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=Service,Status=Active >/dev/null 2>&1; then echo "  ✅ 비용 할당 태그 Service 켬"
 else echo "  ⚠ 비용 할당 태그 Service: 아직 못 켬(태그 비용이 처음 집계된 다음 날 다시 실행)"; fi

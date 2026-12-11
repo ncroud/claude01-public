@@ -50,6 +50,12 @@
   check: budget
   needed: start
   stage: 2
+- name: Route 53 SOA 부정 캐시 60초(켠 직후 502 방지)
+  kind: 일부러 남김
+  where: bootstrap-root.sh(루트) 5-1 — SOA TTL·최솟값 60(lab-Q38)
+  check: soa_negttl
+  needed: false
+  stage: 2
 - name: 등록 업체 네임서버 = Route 53 영역 네임서버
   kind: 꼭 손
   where: 3단계(AWS 밖 연결) 등록 업체에 Route 53 영역의 네임서버 4개 입력(전파 수 분~수 시간)
