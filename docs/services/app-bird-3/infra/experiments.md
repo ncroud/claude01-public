@@ -764,3 +764,9 @@ echo "전체 $(wc -l < ~/tmp-health.log)줄, 200 아님:"; grep -v ' 200$' ~/tmp
 ### 실험 30. bootstrap-lab.sh 미리 보기 첫 실행(lab-D036 m, main `1619cf4`)
 - `bootstrap-lab.sh --dry-run`: 실행자 lab 확인 ✅, 배포 키 SSM 있음 → 건너뜀, CI 역할 있음 → 신뢰 정책·인라인 정책 2개를 저장소 JSON으로 다시 쓸 예정(미리 보기라 안 씀), 관리자 SSM 있음. 계정 ID 출력 없음.
 - 판단: 지금 계정은 4단계가 이미 다 되어 있어 실제 실행은 필요 없음(실행하면 CI 역할 정책을 저장소 JSON과 같게 덮어씀). bootstrap-root.sh는 루트 CloudShell에서 공개 저장소로 실행해야 해 공개 저장소 동기화 뒤.
+
+### 실험 31. 처음부터 끝까지 켜기 + 관리 노드 스팟 재조정(main `7409365`, 2026-12-11)
+- 명령: `up.sh`(전체), 02:01:43 UTC. **합계 21분 39초**: check 14초(전체 점검은 ready로 미룸, 실험 29의 52초 → 14초) · 스택 5개 25초 · ready 1분 56초 · **cluster 10분 12초**(Kubernetes 1.37.3 기본 버전) · kubeconfig 6초 · argocd 6분 44초 · admin 2초(관리자 있음) · verify 2분(health 200, ALB 직접 차단). cluster 단계는 ready에서 확인해 다시 점검하지 않음(의도대로).
+- 테이블 1106 → 1104건: 로그·세션 항목 TTL(`expiresAt`) 만료로 봄(사용자 데이터 아님).
+- **관리 노드 스팟 재조정**: 02:12:48 관리 노드 그룹 0→1 → 02:14:02 EC2 재조정 권고(rebalance recommendation)로 새 인스턴스 먼저 띄움(첫 노드 74초 뒤) → 02:14:58 옛 인스턴스 서비스 제외·종료(옛 노드 NotReady·SchedulingDisabled → "does not exist in the cloud provider"로 삭제). NTH는 02:16:10 시작이라 관여 안 함(`enable-rebalance-draining: false`) — 관리형 노드그룹의 용량 재조정(스팟이면 자동)이 처리. 앱 노드는 그대로라 서비스 영향 없음, argocd 단계가 1~2분 늘었을 수 있음.
+- 판단: 처음부터 켜기 약 22분, 스팟 재조정은 설계대로 동작. 고칠 것 없음.
